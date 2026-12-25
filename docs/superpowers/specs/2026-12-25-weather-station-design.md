@@ -1,6 +1,6 @@
 # Weather station firmware: design
 
-Status: draft, awaiting approval. Date: 2026-12-25.
+Status: approved by the owner on 2026-12-25.
 
 Items marked **(call)** were settled by the designer, not requested by the owner. Everything else
 was requested or agreed by the owner, or is a fact about the hardware or service.
@@ -238,6 +238,11 @@ the owner.
   a compiler first.
 - Verify on hardware: SD read, network fallback, offline behaviour, every button, evening and morning
   transitions. Sleep current follows once there is a battery.
+
+## Debug output
+
+A `DEBUG` build flag switches serial output on or off. The default build and releases are silent; the
+`crowpanel_579_debug` environment sets `DEBUG=1`. Passwords are never logged.
 
 ## Repository changes
 

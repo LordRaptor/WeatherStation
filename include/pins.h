@@ -26,5 +26,8 @@ constexpr int8_t kSdMosi = 40;
 constexpr int8_t kSdMiso = 13;
 constexpr int8_t kSdSck = 39;
 constexpr int8_t kSdCs = 10;
+constexpr int8_t kSdPower = 42;  // drive HIGH to power the card
+
+constexpr int8_t kPowerLed = 41;
 
 }  // namespace pins
