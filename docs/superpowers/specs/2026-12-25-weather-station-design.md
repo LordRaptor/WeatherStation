@@ -88,6 +88,8 @@ fetch fails. Any scheduled update closes the status screen **(call)**.
 - Compute the next wake from the clock after the update. A timer wake that comes less than 10 minutes
   early because of drift counts as the planned time, for the schedule and for the day shown
   **(call)**.
+- When no update comes before the next morning, the update time becomes "Paused until 06:06", inverted
+  and with a moon, and the headings leave out "Tomorrow" and "Today". "Offline" comes first.
 - Start each update at a random 5 to 8 minutes after its slot, and keep retries away from the full
   hour. Many clients fetch at the full hour: the first two updates recorded at that moment failed (503
   and a timeout), while those in between succeeded. Manual updates start at once.

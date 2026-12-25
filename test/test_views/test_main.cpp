@@ -569,7 +569,7 @@ static void test_not_offline_before_a_long_sleep_after_a_successful_fetch() {
   forecast.fetchedAt = at(23);
   TEST_ASSERT_TRUE(build(at(23), false, at(24 + 6)));
   TEST_ASSERT_FALSE(view.offline);
-  TEST_ASSERT_EQUAL_STRING("Updated 23:00", view.updated);
+  TEST_ASSERT_EQUAL_STRING("Paused until 06:00", view.updated);
 }
 
 static void test_clock_slightly_behind_the_fetch_time_counts_as_fresh() {
@@ -679,9 +679,9 @@ static void test_changeover_in_spring_with_data_from_before() {
 
 static DetailsView details;
 
-static bool buildDetails(uint32_t now, bool lastFetchFailed = false) {
+static bool buildDetails(uint32_t now, bool lastFetchFailed = false, uint32_t nextUpdate = 0) {
   memset(&details, 0, sizeof(details));
-  return buildDetailsView(forecast, zone, now, 0, lastFetchFailed, details);
+  return buildDetailsView(forecast, config, zone, now, nextUpdate, lastFetchFailed, details);
 }
 
 static void test_details_of_the_recorded_berlin_response() {
@@ -767,6 +767,62 @@ static void test_details_on_changeover_days() {
   // Fetched after the change, the data starts at 01:00
   makeForecast(autumn + kHour, autumn + 9 * kHour);
   TEST_ASSERT_TRUE(buildDetails(autumn + 9 * kHour));
+}
+
+// --- Pause at night ---
+
+static void test_pause_is_announced_by_the_last_update() {
+  forecast.fetchedAt = at(23, 6);
+  TEST_ASSERT_TRUE(build(at(23, 6), false, at(24 + 6, 7)));
+  TEST_ASSERT_TRUE(view.paused);
+  TEST_ASSERT_EQUAL_STRING("Paused until 06:07", view.updated);
+  TEST_ASSERT_EQUAL_STRING("Sat 10 October", view.heading);  // still right after midnight
+  TEST_ASSERT_TRUE(buildDetails(at(23, 6), false, at(24 + 6, 7)));
+  TEST_ASSERT_TRUE(details.paused);
+  TEST_ASSERT_EQUAL_STRING("Paused until 06:07", details.updated);
+  TEST_ASSERT_EQUAL_STRING("Fri 9 October", details.heading);
+}
+
+static void test_no_pause_between_updates() {
+  forecast.fetchedAt = at(22, 6);
+  TEST_ASSERT_TRUE(build(at(22, 6), false, at(23, 7)));
+  TEST_ASSERT_FALSE(view.paused);
+  TEST_ASSERT_EQUAL_STRING("Updated 22:06", view.updated);
+  TEST_ASSERT_EQUAL_STRING("Tomorrow, Sat 10 October", view.heading);
+  forecast.fetchedAt = at(10, 58);  // by hand, the slot at 11:00 is skipped
+  TEST_ASSERT_TRUE(build(at(10, 58), false, at(12, 8)));
+  TEST_ASSERT_FALSE(view.paused);
+}
+
+static void test_pause_with_buttons_at_night() {
+  forecast.fetchedAt = at(23, 6);
+  TEST_ASSERT_TRUE(build(at(24 + 5, 30), false, at(24 + 6, 7)));  // only redrawn
+  TEST_ASSERT_EQUAL_STRING("Paused until 06:07", view.updated);
+  forecast.fetchedAt = at(24 + 2);
+  TEST_ASSERT_TRUE(build(at(24 + 2), false, at(24 + 6, 7)));
+  TEST_ASSERT_EQUAL_STRING("Paused until 06:07", view.updated);
+  TEST_ASSERT_EQUAL_STRING("Sat 10 October", view.date);
+}
+
+static void test_offline_comes_before_the_pause() {
+  forecast.fetchedAt = at(22, 6);
+  TEST_ASSERT_TRUE(build(at(23, 6), true, at(24 + 6, 7)));
+  TEST_ASSERT_TRUE(view.offline);
+  TEST_ASSERT_EQUAL_STRING("Offline, data from Fri 22:06", view.updated);
+  TEST_ASSERT_EQUAL_STRING("Sat 10 October", view.heading);
+}
+
+static void test_no_pause_without_a_break_in_the_schedule() {
+  config.firstUpdate = config.lastUpdate = 7 * 60;  // once a day
+  config.interval = 24 * 60;
+  TEST_ASSERT_TRUE(build(at(7, 6), false, at(24 + 7, 8)));
+  TEST_ASSERT_FALSE(view.paused);
+  config.firstUpdate = 0;  // around the clock
+  config.lastUpdate = 23 * 60;
+  config.interval = 60;
+  forecast.fetchedAt = at(23, 5);
+  TEST_ASSERT_TRUE(build(at(23, 5), false, at(24, 8)));
+  TEST_ASSERT_FALSE(view.paused);
 }
 
 // --- With a real response ---
@@ -896,6 +952,11 @@ int main() {
   RUN_TEST(test_details_stay_on_today_in_the_evening);
   RUN_TEST(test_details_need_data_for_the_whole_day);
   RUN_TEST(test_details_on_changeover_days);
+  RUN_TEST(test_pause_is_announced_by_the_last_update);
+  RUN_TEST(test_no_pause_between_updates);
+  RUN_TEST(test_pause_with_buttons_at_night);
+  RUN_TEST(test_offline_comes_before_the_pause);
+  RUN_TEST(test_no_pause_without_a_break_in_the_schedule);
   RUN_TEST(test_recorded_berlin_response);
   RUN_TEST(test_rain_line_from_an_api_response_names_the_hour_the_rain_starts);
   return UNITY_END();
