@@ -88,8 +88,11 @@ fetch fails. Any scheduled update closes the status screen **(call)**.
 - Compute the next wake from the clock after the update. A timer wake that comes less than 10 minutes
   early because of drift counts as the planned time, for the schedule and for the day shown
   **(call)**.
-- Skip a slot less than 10 minutes away, unless the change to tomorrow's weather lies between now and
-  that slot **(call)**.
+- Start each update at a random 5 to 8 minutes after its slot, and keep retries away from the full
+  hour. Many clients fetch at the full hour: the first two updates recorded at that moment failed (503
+  and a timeout), while those in between succeeded. Manual updates start at once.
+- Skip a slot whose update would start less than 10 minutes away, unless the change to tomorrow's
+  weather lies between now and that slot **(call)**.
 - After a failed fetch, retry after 10 and then 20 minutes, then resume the schedule. Retries stay
   inside the update window. Never retry in a tight loop **(call)**. Without a clock or after a crash
   the window is unknown, so those retries also run at night.

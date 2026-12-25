@@ -14,56 +14,62 @@ uint32_t at(int month, int day, int hour, int minute, int second = 0) {
   return berlin.toUtc(2026, month, day, hour * 60 + minute) + second;
 }
 
-uint32_t next(uint32_t now, uint8_t failures = 0) {
-  return nextUpdate(config, berlin, now, failures);
+constexpr uint32_t kDelay = 300;  // of the wake after its slot when the random number is 0
+
+uint32_t slotAt(int month, int day, int hour, int minute) {
+  return at(month, day, hour, minute) + kDelay;
+}
+
+uint32_t next(uint32_t now, uint8_t failures = 0, uint32_t random = 0) {
+  return nextUpdate(config, berlin, now, failures, random);
 }
 
 void test_next_regular_slot() {
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 8, 0), next(at(7, 1, 7, 0, 30)));
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 23, 0), next(at(7, 1, 22, 0, 30)));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 8, 0), next(at(7, 1, 7, 0, 30)));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 23, 0), next(at(7, 1, 22, 0, 30)));
 }
 
-void test_skips_slot_under_ten_minutes_away() {
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 8, 0), next(at(7, 1, 6, 58)));
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 8, 0), next(at(7, 1, 6, 50, 1)));
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 7, 0), next(at(7, 1, 6, 50)));
-  TEST_ASSERT_EQUAL_UINT32(at(7, 2, 6, 0), next(at(7, 1, 22, 55)));
+void test_skips_wake_under_ten_minutes_away() {
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 8, 0), next(at(7, 1, 6, 58)));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 8, 0), next(at(7, 1, 6, 55, 1)));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 7, 0), next(at(7, 1, 6, 55)));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 2, 6, 0), next(at(7, 1, 22, 56)));
 }
 
 void test_night() {
-  TEST_ASSERT_EQUAL_UINT32(at(7, 2, 6, 0), next(at(7, 1, 23, 0, 30)));
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 6, 0), next(at(7, 1, 3, 0)));
-  TEST_ASSERT_EQUAL_UINT32(at(8, 1, 6, 0), next(at(7, 31, 23, 0, 30)));
-  TEST_ASSERT_EQUAL_UINT32(berlin.toUtc(2027, 1, 1, 360), next(at(12, 31, 23, 0, 30)));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 2, 6, 0), next(at(7, 1, 23, 0, 30)));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 6, 0), next(at(7, 1, 3, 0)));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(8, 1, 6, 0), next(at(7, 31, 23, 0, 30)));
+  TEST_ASSERT_EQUAL_UINT32(berlin.toUtc(2027, 1, 1, 360) + kDelay, next(at(12, 31, 23, 0, 30)));
 }
 
 void test_retries_after_failures() {
   TEST_ASSERT_EQUAL_UINT32(at(7, 1, 7, 10, 30), next(at(7, 1, 7, 0, 30), 1));
   TEST_ASSERT_EQUAL_UINT32(at(7, 1, 7, 30, 30), next(at(7, 1, 7, 10, 30), 2));
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 8, 0), next(at(7, 1, 7, 30, 30), 3));
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 9, 0), next(at(7, 1, 8, 0, 30), 4));
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 9, 0), next(at(7, 1, 8, 0, 30), 255));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 8, 0), next(at(7, 1, 7, 30, 30), 3));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 9, 0), next(at(7, 1, 8, 0, 30), 4));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 9, 0), next(at(7, 1, 8, 0, 30), 255));
 }
 
 void test_retry_never_later_than_regular_slot() {
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 8, 0), next(at(7, 1, 7, 45), 2));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 8, 0), next(at(7, 1, 7, 45), 2));
   config.interval = 15;
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 7, 15), next(at(7, 1, 7, 0, 30), 2));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 7, 15), next(at(7, 1, 7, 0, 30), 2));
 }
 
 void test_retry_stays_inside_window() {
-  TEST_ASSERT_EQUAL_UINT32(at(7, 2, 6, 0), next(at(7, 1, 22, 55), 1));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 2, 6, 0), next(at(7, 1, 22, 56), 1));
   TEST_ASSERT_EQUAL_UINT32(at(7, 1, 22, 55), next(at(7, 1, 22, 45), 1));
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 23, 0), next(at(7, 1, 22, 50), 1));
-  TEST_ASSERT_EQUAL_UINT32(at(7, 2, 6, 0), next(at(7, 1, 23, 0, 30), 1));
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 6, 0), next(at(7, 1, 3, 0), 1));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 23, 0), next(at(7, 1, 22, 50), 1));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 2, 6, 0), next(at(7, 1, 23, 0, 30), 1));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 6, 0), next(at(7, 1, 3, 0), 1));
   TEST_ASSERT_EQUAL_UINT32(at(7, 1, 6, 5), next(at(7, 1, 5, 55), 1));
 }
 
 void test_changeover_nights() {
   // Spring: 23:00 to 06:00 lasts 6 hours. Autumn: 8 hours.
-  TEST_ASSERT_EQUAL_UINT32(1774735200 + 6 * 3600, next(1774735200));  // 2026-03-28 22:00 UTC
-  TEST_ASSERT_EQUAL_UINT32(1792875600 + 8 * 3600, next(1792875600));  // 2026-10-24 21:00 UTC
+  TEST_ASSERT_EQUAL_UINT32(1774735200 + 6 * 3600 + kDelay, next(1774735200));  // 2026-03-28 22:00 UTC
+  TEST_ASSERT_EQUAL_UINT32(1792875600 + 8 * 3600 + kDelay, next(1792875600));  // 2026-10-24 21:00 UTC
   TEST_ASSERT_EQUAL_INT(6, berlin.toLocal(next(1774735200)).hour);
   TEST_ASSERT_EQUAL_INT(6, berlin.toLocal(next(1792875600)).hour);
 }
@@ -83,33 +89,72 @@ void test_always_moves_forward_around_the_clock() {
   }
 }
 
+void test_slots_are_delayed_by_five_to_eight_minutes() {
+  const uint32_t now = at(7, 1, 7, 2);
+  const uint32_t slot = at(7, 1, 8, 0);
+  TEST_ASSERT_EQUAL_UINT32(slot + 300, next(now, 0, 0));
+  TEST_ASSERT_EQUAL_UINT32(slot + 479, next(now, 0, 179));
+  TEST_ASSERT_EQUAL_UINT32(slot + 300, next(now, 0, 180));
+  TEST_ASSERT_UINT32_WITHIN(90, slot + 390, next(now, 0, UINT32_MAX));
+}
+
+void test_retries_are_not_delayed_unless_near_the_full_hour() {
+  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 7, 13), next(at(7, 1, 7, 3), 1, 100));
+  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 7, 58, 59), next(at(7, 1, 7, 48, 59), 1, 100));
+  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 8, 6, 40), next(at(7, 1, 7, 49), 1, 100));
+  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 8, 6, 40), next(at(7, 1, 7, 50), 1, 100));
+}
+
+// Everyone else fetches then, and the server is overloaded
+void test_never_at_the_full_hour() {
+  for (const uint16_t interval : {15, 19, 60}) {
+    config.interval = interval;
+    for (uint32_t now = at(7, 1, 0, 0); now < at(7, 2, 0, 0); now += 47) {
+      for (uint8_t failures = 0; failures < 3; ++failures) {
+        const uint32_t second = next(now, failures, now * 7919) % 3600;
+        TEST_ASSERT_GREATER_OR_EQUAL_UINT32(300, second);
+        TEST_ASSERT_LESS_THAN_UINT32(3540, second);
+      }
+    }
+  }
+}
+
+void test_short_interval_uses_every_slot() {
+  config.interval = 15;
+  for (uint32_t random = 0; random < 180; ++random) {
+    const uint32_t wake = next(at(7, 1, 7, 7, 59), 0, random);
+    TEST_ASSERT_UINT32_WITHIN(90, at(7, 1, 7, 15) + 390, wake);
+    TEST_ASSERT_UINT32_WITHIN(90, at(7, 1, 7, 30) + 390, next(wake, 0, 179 - random));
+  }
+}
+
 void test_single_daily_update() {
   config.firstUpdate = config.lastUpdate = 7 * 60;
-  TEST_ASSERT_EQUAL_UINT32(at(7, 2, 7, 0), next(at(7, 1, 7, 0, 30)));
-  TEST_ASSERT_EQUAL_UINT32(at(7, 2, 7, 0), next(at(7, 1, 6, 55)));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 2, 7, 0), next(at(7, 1, 7, 0, 30)));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 2, 7, 0), next(at(7, 1, 6, 56)));
 }
 
 void test_near_slot_is_kept_if_it_switches_to_tomorrow() {
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 20, 0), next(at(7, 1, 19, 55)));
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 20, 0), next(at(7, 1, 19, 59, 59)));
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 20, 0), next(at(7, 1, 19, 55), 1));
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 21, 0), next(at(7, 1, 20, 0)));
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 20, 0), next(at(7, 1, 18, 55)));  // no switch at 19:00
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 20, 0), next(at(7, 1, 19, 55)));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 20, 0), next(at(7, 1, 19, 59, 59)));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 20, 0), next(at(7, 1, 19, 55), 1));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 21, 0), next(at(7, 1, 20, 0)));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 20, 0), next(at(7, 1, 18, 56)));  // no switch at 19:00
 }
 
 void test_near_slot_is_kept_only_while_the_switch_is_ahead() {
   config.showTomorrowFrom = 19 * 60 + 56;
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 20, 0), next(at(7, 1, 19, 55)));
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 21, 0), next(at(7, 1, 19, 56)));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 20, 0), next(at(7, 1, 19, 55)));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 21, 0), next(at(7, 1, 19, 56)));
   config.showTomorrowFrom = 20 * 60 + 1;
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 21, 0), next(at(7, 1, 19, 55)));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 21, 0), next(at(7, 1, 19, 56)));
 }
 
 void test_early_wake_counts_as_the_planned_time() {
   const uint32_t slot = at(7, 1, 20, 0);
   TEST_ASSERT_EQUAL_UINT32(slot, effectiveTime(slot, at(7, 1, 19, 59, 45)));
   TEST_ASSERT_EQUAL_UINT32(slot, effectiveTime(slot, at(7, 1, 19, 50, 1)));
-  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 21, 0), next(effectiveTime(slot, at(7, 1, 19, 59, 45))));
+  TEST_ASSERT_EQUAL_UINT32(slotAt(7, 1, 21, 0), next(effectiveTime(slot, at(7, 1, 19, 59, 45))));
 }
 
 void test_effective_time_is_otherwise_the_real_time() {
@@ -167,7 +212,7 @@ void test_unusable_config_does_not_hang() {
   const uint32_t now = at(7, 1, 7, 0);
   TEST_ASSERT_GREATER_OR_EQUAL_UINT32(now + 600, next(now));
   config.firstUpdate = 100;  // last before first: no slots at all
-  TEST_ASSERT_EQUAL_UINT32(now + 3600, next(now));
+  TEST_ASSERT_EQUAL_UINT32(now + 3600 + kDelay, next(now));
 }
 
 void test_first_update_of_day() {
@@ -198,13 +243,17 @@ void tearDown() {}
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_next_regular_slot);
-  RUN_TEST(test_skips_slot_under_ten_minutes_away);
+  RUN_TEST(test_skips_wake_under_ten_minutes_away);
   RUN_TEST(test_night);
   RUN_TEST(test_retries_after_failures);
   RUN_TEST(test_retry_never_later_than_regular_slot);
   RUN_TEST(test_retry_stays_inside_window);
   RUN_TEST(test_changeover_nights);
   RUN_TEST(test_always_moves_forward_around_the_clock);
+  RUN_TEST(test_slots_are_delayed_by_five_to_eight_minutes);
+  RUN_TEST(test_retries_are_not_delayed_unless_near_the_full_hour);
+  RUN_TEST(test_never_at_the_full_hour);
+  RUN_TEST(test_short_interval_uses_every_slot);
   RUN_TEST(test_single_daily_update);
   RUN_TEST(test_near_slot_is_kept_if_it_switches_to_tomorrow);
   RUN_TEST(test_near_slot_is_kept_only_while_the_switch_is_ahead);

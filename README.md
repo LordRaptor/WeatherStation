@@ -98,6 +98,10 @@ tomorrow, under a "Tomorrow, ..." heading. The current weather stays. The displa
 first update or button press after that time. After midnight it keeps the evening's image until the
 first update; a button press redraws it for the new day.
 
+**Update times:** each scheduled update starts 5 to 8 minutes after its time, for example at 07:06:20
+instead of 07:00, because the weather server is often overloaded at the full hour. The rotary switch
+updates at once.
+
 **Offline:** after a failed update the device tries again after 10 minutes, then after another 20,
 then at the regular times. Retries stay between `first_update` and `last_update`, except while the
 time is unknown or after a crash: then they also run at night. A failed update that you started with
