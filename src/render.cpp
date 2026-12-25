@@ -141,7 +141,10 @@ static bool renderWeather(Canvas& canvas, const TimeZone& zone) {
   }
   if (state.screen == Screen::Details) {
     static DetailsView details;
-    if (!buildDetailsView(state.forecast, zone, now, state.nextWake, failed, details)) return false;
+    if (!buildDetailsView(state.forecast, state.config, zone, now, state.nextWake, failed,
+                          details)) {
+      return false;
+    }
     drawDetails(canvas, details);
     return true;
   }

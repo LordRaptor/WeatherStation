@@ -111,20 +111,37 @@ void writeRainLine(const Forecast& forecast, const TimeZone& zone, int first, in
   }
 }
 
-// "Updated 07:00". Returns true if the data is too old and the text says so instead.
-bool writeUpdated(const Forecast& forecast, const TimeZone& zone, uint32_t now,
-                  uint32_t nextUpdate, bool lastFetchFailed, char* out, size_t size) {
+// True if no update comes before the next morning. The image must then stay right after midnight.
+// Compared with the last fetch, so that a button press late in the night does not end the pause.
+bool isPaused(const Forecast& forecast, const Config& config, const TimeZone& zone, uint32_t now,
+              uint32_t nextUpdate) {
+  constexpr uint32_t kTolerance = 15 * 60;  // for the random delay and a skipped slot
+  if (nextUpdate <= now) return false;
+  const CivilTime today = zone.toLocal(now);
+  const bool isBeforeFirst = today.hour * 60 + today.minute < config.firstUpdate;
+  const bool isNextDay = nextUpdate >= zone.toUtc(today.year, today.month, today.day + 1, 0);
+  return (isBeforeFirst || isNextDay) &&
+         nextUpdate > forecast.fetchedAt + config.interval * 60 + kTolerance;
+}
+
+// Fills the members about the age of the data, which both views have.
+template <typename View>
+void writeUpdated(const Forecast& forecast, const Config& config, const TimeZone& zone,
+                  uint32_t now, uint32_t nextUpdate, bool lastFetchFailed, View& view) {
   const uint32_t shownUntil = std::max(now, nextUpdate);
-  const bool offline = lastFetchFailed && shownUntil > forecast.fetchedAt + kMaxCurrentAge;
-  const CivilTime fetched = zone.toLocal(forecast.fetchedAt);
-  if (offline) {
-    snprintf(out, size, "Offline, data from %s %02u:%02u", kWeekdays[fetched.weekday],
-             static_cast<unsigned>(fetched.hour), static_cast<unsigned>(fetched.minute));
+  view.offline = lastFetchFailed && shownUntil > forecast.fetchedAt + kMaxCurrentAge;
+  view.paused = isPaused(forecast, config, zone, now, nextUpdate);
+  const bool showsNext = view.paused && !view.offline;
+  const CivilTime time = zone.toLocal(showsNext ? nextUpdate : forecast.fetchedAt);
+  const unsigned hour = time.hour;
+  const unsigned minute = time.minute;
+  if (view.offline) {
+    snprintf(view.updated, sizeof(view.updated), "Offline, data from %s %02u:%02u",
+             kWeekdays[time.weekday], hour, minute);
   } else {
-    snprintf(out, size, "Updated %02u:%02u", static_cast<unsigned>(fetched.hour),
-             static_cast<unsigned>(fetched.minute));
+    snprintf(view.updated, sizeof(view.updated), "%s %02u:%02u",
+             showsNext ? "Paused until" : "Updated", hour, minute);
   }
-  return offline;
 }
 
 // The clock can be slightly behind the time of the fetch after a sync
@@ -223,9 +240,10 @@ bool buildWeatherView(const Forecast& forecast, const Config& config, const Time
 
   snprintf(view.date, sizeof(view.date), "%s %u %s", kWeekdays[today.weekday],
            static_cast<unsigned>(today.day), kMonths[today.month - 1]);
+  writeUpdated(forecast, config, zone, now, nextUpdate, lastFetchFailed, view);
   if (view.tomorrow) {
-    snprintf(view.heading, sizeof(view.heading), "Tomorrow, %s %u %s", kWeekdays[shown.weekday],
-             static_cast<unsigned>(shown.day), kMonths[shown.month - 1]);
+    snprintf(view.heading, sizeof(view.heading), "%s%s %u %s", view.paused ? "" : "Tomorrow, ",
+             kWeekdays[shown.weekday], static_cast<unsigned>(shown.day), kMonths[shown.month - 1]);
   }
 
   if (isCurrentStale(forecast, now)) {
@@ -241,9 +259,6 @@ bool buildWeatherView(const Forecast& forecast, const Config& config, const Time
     view.feelsLike = toDegrees(forecast.current.feelsLike);
     view.wind = forecast.current.wind;
   }
-
-  view.offline = writeUpdated(forecast, zone, now, nextUpdate, lastFetchFailed, view.updated,
-                              sizeof(view.updated));
 
   const int lastRainHour = findHour(forecast, utcOfShownDay(kLastRainHour));
   if (view.tomorrow) {
@@ -298,8 +313,8 @@ bool buildWeatherView(const Forecast& forecast, const Config& config, const Time
   return true;
 }
 
-bool buildDetailsView(const Forecast& forecast, const TimeZone& zone, uint32_t now,
-                      uint32_t nextUpdate, bool lastFetchFailed, DetailsView& out) {
+bool buildDetailsView(const Forecast& forecast, const Config& config, const TimeZone& zone,
+                      uint32_t now, uint32_t nextUpdate, bool lastFetchFailed, DetailsView& out) {
   if (forecast.fetchedAt == 0) return false;
   const int current = findHour(forecast, now);
   const CivilTime today = zone.toLocal(now);
@@ -312,10 +327,9 @@ bool buildDetailsView(const Forecast& forecast, const TimeZone& zone, uint32_t n
   }
 
   DetailsView view{};
-  snprintf(view.heading, sizeof(view.heading), "Today, %s %u %s", kWeekdays[today.weekday],
-           static_cast<unsigned>(today.day), kMonths[today.month - 1]);
-  view.offline = writeUpdated(forecast, zone, now, nextUpdate, lastFetchFailed, view.updated,
-                              sizeof(view.updated));
+  writeUpdated(forecast, config, zone, now, nextUpdate, lastFetchFailed, view);
+  snprintf(view.heading, sizeof(view.heading), "%s%s %u %s", view.paused ? "" : "Today, ",
+           kWeekdays[today.weekday], static_cast<unsigned>(today.day), kMonths[today.month - 1]);
   view.currentHour = static_cast<int8_t>(today.hour);
 
   view.hasHumidity = view.hasRain = true;

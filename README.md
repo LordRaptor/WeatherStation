@@ -107,6 +107,10 @@ tomorrow, under a "Tomorrow, ..." heading. The current weather stays. The displa
 first update or button press after that time. After midnight it keeps the evening's image until the
 first update; a button press redraws it for the new day.
 
+**Night:** the last update of the day replaces the update time with "Paused until 06:06", the time of
+the next update. The headings then leave out "Tomorrow" and "Today", so they stay right after
+midnight. The buttons work as always.
+
 **Update times:** each scheduled update starts 5 to 8 minutes after its time, for example at 07:06:20
 instead of 07:00, because the weather server is often overloaded at the full hour. The rotary switch
 updates at once.

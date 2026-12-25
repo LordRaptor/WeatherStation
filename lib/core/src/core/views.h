@@ -47,7 +47,7 @@ struct PartOfDay {
 struct WeatherView {
   bool tomorrow;     // chart, parts, high and low show tomorrow
   char date[24];     // today: "Fri 9 October"
-  char heading[40];  // "Tomorrow, Sat 10 October", empty for today
+  char heading[40];  // "Tomorrow, Sat 10 October", empty for today. Without "Tomorrow" when paused
   Icon icon;
   int16_t temperature;
   int16_t feelsLike;
@@ -58,7 +58,8 @@ struct WeatherView {
   int16_t nightLow;  // from 00:00 to 07:00
   char rainLine[32];  // "Rain from 15:00"
   bool offline;
-  char updated[40];  // "Updated 07:00" or "Offline, data from Fri 07:00"
+  bool paused;       // no updates until the morning
+  char updated[40];  // "Updated 07:00", "Offline, data from Fri 07:00" or "Paused until 06:06"
   int16_t hourTemperatures[kChartHours];
   uint8_t hourRain[kChartHours];
   int8_t currentHourIndex;  // into the chart, -1 = before it, kChartHours = after it
@@ -71,8 +72,9 @@ struct WeatherView {
 struct DetailsView {
   static constexpr int kHours = 24;
   static constexpr int kRows = 8;
-  char heading[40];  // "Today, Fri 9 October"
+  char heading[40];  // "Today, Fri 9 October", without "Today" when paused
   bool offline;
+  bool paused;
   char updated[40];  // as in WeatherView
   int8_t currentHour;
   int16_t temperatures[kHours];  // tenths of a degree, like feelsLike
@@ -96,5 +98,5 @@ bool buildWeatherView(const Forecast& forecast, const Config& config, const Time
                       uint32_t now, uint32_t nextUpdate, bool lastFetchFailed, WeatherView& out);
 
 // Like buildWeatherView. Unknown values become "-".
-bool buildDetailsView(const Forecast& forecast, const TimeZone& zone, uint32_t now,
-                      uint32_t nextUpdate, bool lastFetchFailed, DetailsView& out);
+bool buildDetailsView(const Forecast& forecast, const Config& config, const TimeZone& zone,
+                      uint32_t now, uint32_t nextUpdate, bool lastFetchFailed, DetailsView& out);

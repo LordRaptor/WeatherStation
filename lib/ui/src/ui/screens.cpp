@@ -40,10 +40,33 @@ void drawHighLow(Canvas& canvas, std::initializer_list<const Font*> fonts, int x
   canvas.drawText(fitFont(fonts, text, width), x, y, text, align);
 }
 
+// "Paused until 06:06", white on black with a small moon in front. `edge` is that of the plate.
+void drawPaused(Canvas& canvas, int edge, int y, const char* updated, Align align) {
+  constexpr int kPadding = 5;
+  constexpr int kRadius = 6;
+  char text[48];
+  snprintf(text, sizeof(text), "    %s", updated);  // the moon goes into the spaces
+  const int width = textWidth(fonts::kBold16, text);
+  const int left = align == Align::Right ? edge - kPadding - width : edge + kPadding;
+  canvas.drawInvertedText(fonts::kBold16, left, y, text);
+  const auto isInside = [](int dx, int dy, int radius) {
+    return dx * dx + dy * dy <= radius * radius;
+  };
+  for (int dy = -kRadius; dy <= kRadius; ++dy) {
+    for (int dx = -kRadius; dx <= kRadius; ++dx) {
+      if (isInside(dx, dy, kRadius) && !isInside(dx - 3, dy + 2, kRadius - 1)) {
+        canvas.setPixel(left + kRadius + dx, y - kRadius + dy, false);
+      }
+    }
+  }
+}
+
 void drawUpdated(Canvas& canvas, int y, const WeatherView& view) {
   if (view.offline) {
     // The plate's edge lines up with the text above.
     canvas.drawInvertedText(fonts::kBold16, kNowLeft + 5, y, view.updated);
+  } else if (view.paused) {
+    drawPaused(canvas, kNowLeft, y, view.updated, Align::Left);
   } else {
     canvas.drawText(fonts::kBold16, kNowLeft, y, view.updated);
   }
@@ -420,6 +443,8 @@ void drawDetails(Canvas& canvas, const DetailsView& view) {
   const int updatedRight = kDivider - 12;
   if (view.offline) {
     canvas.drawInvertedText(fonts::kBold16, updatedRight - 5, 27, view.updated, Align::Right);
+  } else if (view.paused) {
+    drawPaused(canvas, updatedRight, 27, view.updated, Align::Right);
   } else {
     canvas.drawText(fonts::kBold16, updatedRight, 27, view.updated, Align::Right);
   }

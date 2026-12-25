@@ -624,6 +624,23 @@ DetailsView detailsView() {
 
 void test_details() { check("details", drawDetails, detailsView()); }
 
+void test_paused() {
+  WeatherView view = tomorrowView();
+  view.paused = true;
+  set(view.heading, "Sat 10 October");
+  set(view.updated, "Paused until 06:06");
+  checkBoth("paused", view);
+  view = todayView();  // after midnight, with the night's low
+  view.paused = true;
+  set(view.updated, "Paused until 06:06");
+  checkBoth("paused-night", view);
+  DetailsView details = detailsView();
+  details.paused = true;
+  set(details.heading, "Wed 30 September");
+  set(details.updated, "Paused until 06:06");
+  check("details-paused", drawDetails, details);
+}
+
 void test_details_at_every_hour() {
   DetailsView view = detailsView();
   for (int hour = 0; hour < DetailsView::kHours; ++hour) {
@@ -769,6 +786,7 @@ int main() {
   RUN_TEST(test_bitmap);
   RUN_TEST(test_status);
   RUN_TEST(test_details);
+  RUN_TEST(test_paused);
   RUN_TEST(test_details_at_every_hour);
   RUN_TEST(test_details_extremes);
   RUN_TEST(test_details_unknown_values);
