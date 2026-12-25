@@ -133,12 +133,20 @@ static bool needsMessage() {
 }
 
 static bool renderWeather(Canvas& canvas, const TimeZone& zone) {
-  static WeatherView view;
   // After an early wake the view already belongs to the slot, also when a button redraws it
   const uint32_t now = effectiveTime(state.lastScheduledUpdate, currentTime());
-  if (needsMessage() || !state.hasConfig || !isClockSet() || state.forecast.fetchedAt == 0 ||
-      !buildWeatherView(state.forecast, state.config, zone, now, state.nextWake,
-                        state.failure != Failure::None, view)) {
+  const bool failed = state.failure != Failure::None;
+  if (needsMessage() || !state.hasConfig || !isClockSet() || state.forecast.fetchedAt == 0) {
+    return false;
+  }
+  if (state.screen == Screen::Details) {
+    static DetailsView details;
+    if (!buildDetailsView(state.forecast, zone, now, state.nextWake, failed, details)) return false;
+    drawDetails(canvas, details);
+    return true;
+  }
+  static WeatherView view;
+  if (!buildWeatherView(state.forecast, state.config, zone, now, state.nextWake, failed, view)) {
     return false;
   }
   if (state.screen == Screen::DayParts) {

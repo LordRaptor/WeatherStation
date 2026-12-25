@@ -49,6 +49,26 @@ bool readTime(JsonVariantConst value, uint32_t& out) {
   return out != 0;
 }
 
+// `value` in units of 1 / scale, or `unknown`
+template <typename T>
+T readOptional(JsonVariantConst value, float scale, float maximum, T unknown) {
+  if (!value.is<float>()) return unknown;
+  const float number = value.as<float>() * scale;
+  return number >= 0.0f && number <= maximum ? static_cast<T>(lroundf(number)) : unknown;
+}
+
+// Calls store(index, value) for all `count` entries, with null if the array is not usable.
+template <typename Store>
+void forEachOptional(JsonVariantConst json, size_t count, const Store& store) {
+  const JsonArrayConst values = json;
+  if (values.size() != count) {
+    for (size_t i = 0; i < count; ++i) store(i, JsonVariantConst());
+    return;
+  }
+  size_t index = 0;
+  for (JsonVariantConst value : values) store(index++, value);
+}
+
 bool readCurrent(JsonObjectConst json, CurrentWeather& out) {
   const JsonVariantConst isDay = json["is_day"];
   if (!isDay.is<int>()) return false;
@@ -100,11 +120,25 @@ bool readHours(JsonObjectConst json, Forecast& out) {
     ++wind;
     ++index;
   }
-  // The API's rain probability and precipitation codes cover the hour before their time. Move them
+  forEachOptional(json["relative_humidity_2m"], count, [&](size_t i, JsonVariantConst value) {
+    out.hours[i].humidity = readOptional(value, 1, 100, kUnknown8);
+  });
+  forEachOptional(json["wind_gusts_10m"], count, [&](size_t i, JsonVariantConst value) {
+    out.hours[i].gust = readOptional(value, 1, 254, kUnknown8);
+  });
+  forEachOptional(json["precipitation"], count, [&](size_t i, JsonVariantConst value) {
+    out.hours[i].rain = readOptional(value, 10, 9999, kUnknown16);
+  });
+  forEachOptional(json["pressure_msl"], count, [&](size_t i, JsonVariantConst value) {
+    out.hours[i].pressure = readOptional(value, 10, 11000, kUnknown16);
+  });
+  // The API's rain, gusts and precipitation codes cover the hour before their time. Move them
   // to the hour they describe; the last hour has no successor and keeps its own.
   for (size_t i = 0; i + 1 < count; ++i) {
     out.hours[i].rainProbability = out.hours[i + 1].rainProbability;
     out.hours[i].weatherCode = out.hours[i + 1].weatherCode;
+    out.hours[i].rain = out.hours[i + 1].rain;
+    out.hours[i].gust = out.hours[i + 1].gust;
   }
   out.hourCount = static_cast<uint8_t>(count);
   return true;
@@ -128,6 +162,15 @@ bool readDays(JsonObjectConst json, Forecast& out) {
     }
     if (i > 0 && day.start <= out.days[i - 1].start) return false;
   }
+  forEachOptional(json["sunrise"], count, [&](size_t i, JsonVariantConst value) {
+    if (!readTime(value, out.days[i].sunrise)) out.days[i].sunrise = 0;
+  });
+  forEachOptional(json["sunset"], count, [&](size_t i, JsonVariantConst value) {
+    if (!readTime(value, out.days[i].sunset)) out.days[i].sunset = 0;
+  });
+  forEachOptional(json["uv_index_max"], count, [&](size_t i, JsonVariantConst value) {
+    out.days[i].uvIndex = readOptional(value, 10, 254, kUnknown8);
+  });
   out.dayCount = static_cast<uint8_t>(count);
   return true;
 }
@@ -139,10 +182,13 @@ void buildForecastFilter(JsonDocument& filter) {
     filter["current"][field] = true;
   }
   for (const char* field : {"time", "temperature_2m", "apparent_temperature",
-                            "precipitation_probability", "weather_code", "wind_speed_10m"}) {
+                            "precipitation_probability", "weather_code", "wind_speed_10m",
+                            "relative_humidity_2m", "precipitation", "wind_gusts_10m",
+                            "pressure_msl"}) {
     filter["hourly"][field] = true;
   }
-  for (const char* field : {"time", "weather_code", "temperature_2m_max", "temperature_2m_min"}) {
+  for (const char* field : {"time", "weather_code", "temperature_2m_max", "temperature_2m_min",
+                            "sunrise", "sunset", "uv_index_max"}) {
     filter["daily"][field] = true;
   }
 }
@@ -181,8 +227,10 @@ size_t buildForecastUrl(double latitude, double longitude, char* out, size_t siz
                "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
                "&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m"
                "&hourly=temperature_2m,apparent_temperature,precipitation_probability,"
-               "weather_code,wind_speed_10m"
-               "&daily=weather_code,temperature_2m_max,temperature_2m_min"
+               "weather_code,wind_speed_10m,relative_humidity_2m,precipitation,wind_gusts_10m,"
+               "pressure_msl"
+               "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,"
+               "uv_index_max"
                "&timezone=auto&timeformat=unixtime&forecast_days=%u",
                latitude, longitude, static_cast<unsigned>(kMaxForecastDays)),
       size);

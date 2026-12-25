@@ -21,5 +21,6 @@ struct MessageView {
 
 void drawDayCurve(Canvas& canvas, const WeatherView& view);
 void drawDayParts(Canvas& canvas, const WeatherView& view);
+void drawDetails(Canvas& canvas, const DetailsView& view);
 void drawStatus(Canvas& canvas, const StatusView& view);
 void drawMessage(Canvas& canvas, const MessageView& view);

@@ -591,6 +591,76 @@ void test_bitmap() {
 
 void test_status() { checkStatus("status", statusView()); }
 
+DetailsView detailsView() {
+  DetailsView view = {};
+  set(view.heading, "Today, Fri 9 October");
+  set(view.updated, "Updated 20:06");
+  view.currentHour = 20;
+  const int temperatures[] = {45, 42, 38, 35, 33, 31, 30, 40, 50, 60, 80, 100,
+                              110, 120, 121, 110, 90, 82, 80, 70, 70, 60, 60, 55};
+  const int humidity[] = {91, 94, 95, 94, 94, 93, 93, 93, 96, 96, 92, 88,
+                          86, 86, 81, 80, 83, 87, 86, 87, 87, 88, 89, 91};
+  const int rain[] = {0, 0, 0, 0, 0, 2, 6, 11, 8, 3, 0, 0, 0, 0, 4, 21, 32, 18, 9, 4, 1, 0, 0, 0};
+  for (int i = 0; i < DetailsView::kHours; ++i) {
+    view.temperatures[i] = temperatures[i];
+    view.feelsLike[i] = temperatures[i] - 20 - i % 5 * 4;
+    view.humidity[i] = humidity[i];
+    view.rain[i] = rain[i];
+  }
+  view.hasHumidity = view.hasRain = true;
+  set(view.temperatureLine, "Temperature 3° to 12°, dots = feels like 1° to 9°");
+  set(view.humidityLine, "Humidity 80% to 96%");
+  set(view.rainLine, "Rain or snow 11.9 mm, most at 16:00");
+  const char* const rows[][2] = {{"Humidity", "87%"},     {"Pressure", "1028 hPa"},
+                                 {"Trend", "rising"},     {"Wind", "9 km/h"},
+                                 {"Max gust", "23 km/h"}, {"Max UV", "0.7"},
+                                 {"Sunrise", "08:16"},    {"Sunset", "15:56"}};
+  for (int i = 0; i < DetailsView::kRows; ++i) {
+    view.rows[i].label = rows[i][0];
+    set(view.rows[i].value, rows[i][1]);
+  }
+  return view;
+}
+
+void test_details() { check("details", drawDetails, detailsView()); }
+
+void test_details_at_every_hour() {
+  DetailsView view = detailsView();
+  for (int hour = 0; hour < DetailsView::kHours; ++hour) {
+    view.currentHour = hour;
+    boxes.clear();
+    drawDetails(canvas, view);
+    checkLayout("details at " + std::to_string(hour));
+  }
+}
+
+void test_details_extremes() {
+  DetailsView view = detailsView();
+  view.offline = true;
+  set(view.heading, "Today, Wed 30 September");
+  set(view.updated, "Offline, data from Wed 20:00");
+  set(view.temperatureLine, "Temperature -28° to -18°, dots = feels like -39° to -29°");
+  set(view.humidityLine, "Humidity 100% to 100%");
+  set(view.rainLine, "Rain or snow 123.4 mm, most at 20:00");
+  set(view.rows[4].value, "154 km/h");
+  for (int i = 0; i < DetailsView::kHours; ++i) {
+    view.temperatures[i] = i % 2 ? -280 : -180;
+    view.feelsLike[i] = i % 2 ? -390 : -290;
+    view.humidity[i] = i % 2 ? 100 : 5;
+    view.rain[i] = 500;
+  }
+  check("details-extreme", drawDetails, view);
+}
+
+void test_details_unknown_values() {
+  DetailsView view = detailsView();
+  view.hasHumidity = view.hasRain = false;
+  set(view.humidityLine, "Humidity unknown");
+  set(view.rainLine, "Rain unknown");
+  for (auto& row : view.rows) set(row.value, "-");
+  check("details-unknown", drawDetails, view);
+}
+
 void test_status_typical_error() {
   StatusView view = statusView();
   set(view.lastError, "Fri 9 October 07:00: The weather server cannot be reached");
@@ -684,6 +754,10 @@ int main() {
   RUN_TEST(test_falling_temperature_and_missing_days);
   RUN_TEST(test_bitmap);
   RUN_TEST(test_status);
+  RUN_TEST(test_details);
+  RUN_TEST(test_details_at_every_hour);
+  RUN_TEST(test_details_extremes);
+  RUN_TEST(test_details_unknown_values);
   RUN_TEST(test_status_typical_error);
   RUN_TEST(test_status_widest_texts);
   RUN_TEST(test_status_longest_texts);

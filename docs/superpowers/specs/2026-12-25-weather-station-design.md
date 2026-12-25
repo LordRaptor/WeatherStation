@@ -68,7 +68,7 @@ Hardware facts come from Elecrow's V1.3 schematic and examples. The owner's boar
 |---|---|
 | Power-on or reset | Read config, fetch, draw |
 | Timer | Read config, fetch, draw |
-| Rotary up / down | Toggle between A and B, no Wi-Fi. From the status screen: return to the last view **(call)** |
+| Rotary up / down | Step through A, B and Details, no Wi-Fi. From the status screen: return to the last view **(call)** |
 | Rotary press | Read config, fetch now, draw. Also works at night |
 | Menu | Status screen, no Wi-Fi |
 | Exit | View A, no Wi-Fi |
@@ -139,8 +139,9 @@ Provider: Open-Meteo, no key. One HTTPS request per update, with `timezone=auto`
 `timeformat=unixtime`, `forecast_days=6` and km/h, Celsius, mm.
 
 - `current`: temperature, apparent temperature, weather code, is_day, wind speed
-- `hourly`: temperature, apparent temperature, precipitation probability, weather code, wind speed
-- `daily`: weather code, minimum and maximum temperature
+- `hourly`: temperature, apparent temperature, precipitation probability, weather code, wind speed,
+  humidity, precipitation, wind gusts, sea level pressure
+- `daily`: weather code, minimum and maximum temperature, sunrise, sunset, highest UV index
 
 A similar request measured 2.3 KB. This one carries 144 hourly entries and will be larger. Responses
 are chunked under HTTP/1.1; HTTP/1.0 returned an unchunked body. Verify the server certificate with
@@ -184,6 +185,11 @@ pixels are the builder's.
 - **B, parts of the day.** Left: now. Right: Morning, Midday, Afternoon, Evening, each with icon,
   temperature and rain chance. Bottom: date, update time, next four days. The current part's label is
   inverted when today is shown **(call)**.
+- **Details.** For curiosity, not for the first glance. Always today, 00-24h: curves for temperature,
+  feels-like (dotted) and humidity, bars for the amount of rain or melted snow, current hour
+  highlighted. Right: humidity, pressure and its trend over 3 hours, wind, strongest gust, highest UV
+  index, sunrise, sunset. All values beyond those of A and B are optional in the response; missing
+  ones show as "-" or "unknown" and never make the update fail.
 - **Status.** Connected network, resolved place, last update, last NTP sync, last error, next update,
   firmware version.
 

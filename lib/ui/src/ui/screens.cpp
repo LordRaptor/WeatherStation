@@ -374,6 +374,103 @@ void drawDayParts(Canvas& canvas, const WeatherView& view) {
   }
 }
 
+namespace {
+
+constexpr int kDetailsLeft = 14;
+constexpr int kDetailsHourWidth = 23;
+constexpr int kDetailsBarWidth = 14;
+
+int detailsX(int hour) {
+  return kDetailsLeft + kDetailsBarWidth / 2 + hour * kDetailsHourWidth;
+}
+
+// Draws the values so that `low` is at `bottom` and `high` at `top`.
+template <typename T>
+void drawDetailsCurve(Canvas& canvas, const T* values, float low, float high, int top, int bottom,
+                      bool dotted) {
+  const auto valueY = [&](int i) { return bottom - (values[i] - low) / (high - low) * (bottom - top); };
+  for (int i = 0; i + 1 < DetailsView::kHours; ++i) {
+    const float y0 = valueY(i);
+    const float y1 = valueY(i + 1);
+    if (!dotted) {
+      canvas.drawLine(detailsX(i), y0, detailsX(i + 1), y1, 3);
+      continue;
+    }
+    constexpr int kDots = 4;
+    for (int dot = 0; dot < kDots; ++dot) {
+      const float part = (dot + 0.5f) / kDots;
+      const float x = detailsX(i) + kDetailsHourWidth * part;
+      const float y = y0 + (y1 - y0) * part;
+      canvas.drawLine(x, y, x, y, 2);
+    }
+  }
+}
+
+}  // namespace
+
+void drawDetails(Canvas& canvas, const DetailsView& view) {
+  constexpr int kHours = DetailsView::kHours;
+  constexpr int kTextLeft = 14;
+  constexpr int kDivider = 566;
+  constexpr int kAxis = 234;
+  constexpr int kRainHeight = 24;
+  canvas.clear();
+
+  canvas.drawText(fonts::kBold22, kTextLeft, 28, view.heading);
+  const int updatedRight = kDivider - 12;
+  if (view.offline) {
+    canvas.drawInvertedText(fonts::kBold16, updatedRight - 5, 27, view.updated, Align::Right);
+  } else {
+    canvas.drawText(fonts::kBold16, updatedRight, 27, view.updated, Align::Right);
+  }
+
+  canvas.drawText(fonts::kBold16, kTextLeft, 52, view.temperatureLine);
+  const auto warm = std::minmax_element(view.temperatures, view.temperatures + kHours);
+  const auto felt = std::minmax_element(view.feelsLike, view.feelsLike + kHours);
+  const float low = std::min(*warm.first, *felt.first);
+  // Small differences should look small: at least 5 degrees and 20 percent from bottom to top
+  const float high = std::max<float>(std::max(*warm.second, *felt.second), low + 50);
+  drawDetailsCurve(canvas, view.feelsLike, low, high, 63, 114, true);
+  drawDetailsCurve(canvas, view.temperatures, low, high, 63, 114, false);
+
+  canvas.drawText(fonts::kBold16, kTextLeft, 136, view.humidityLine);
+  if (view.hasHumidity) {
+    const auto range = std::minmax_element(view.humidity, view.humidity + kHours);
+    const float top = std::max<float>(*range.second, 20);
+    drawDetailsCurve(canvas, view.humidity, std::min<float>(*range.first, top - 20), top, 147, 180,
+                     false);
+  }
+
+  canvas.drawText(fonts::kBold16, kTextLeft, 203, view.rainLine);
+  if (view.hasRain) {
+    // The full height is at least 2 mm, so that a few drops do not look like a downpour.
+    const int most = std::max<int>(*std::max_element(view.rain, view.rain + kHours), 20);
+    for (int i = 0; i < kHours; ++i) {
+      if (view.rain[i] == 0) continue;
+      const int height = std::max(2, (view.rain[i] * kRainHeight + most / 2) / most);
+      const int left = detailsX(i) - kDetailsBarWidth / 2;
+      canvas.fillRect({left, kAxis - height, left + kDetailsBarWidth, kAxis});
+    }
+  }
+  canvas.fillRect({kDetailsLeft, kAxis, detailsX(kHours - 1) + kDetailsBarWidth / 2, kAxis + 2});
+  for (int i = 0; i < kHours; ++i) {
+    char text[8];
+    snprintf(text, sizeof(text), "%d", i);
+    if (i == view.currentHour) {
+      canvas.drawInvertedText(fonts::kBold16, detailsX(i), 253, text, Align::Center);
+    } else if (i % 3 == 0 && std::abs(i - view.currentHour) > 1) {
+      canvas.drawText(fonts::kBold18, detailsX(i), 253, text, Align::Center);
+    }
+  }
+
+  canvas.fillRect({kDivider, kMargin + 2, kDivider + 2, Canvas::kHeight - kMargin - 2});
+  for (int i = 0; i < DetailsView::kRows; ++i) {
+    const int y = 34 + i * 30;
+    canvas.drawText(fonts::kBold20, kDivider + 12, y, view.rows[i].label);
+    canvas.drawText(fonts::kBold20, kRight, y, view.rows[i].value, Align::Right);
+  }
+}
+
 void drawStatus(Canvas& canvas, const StatusView& view) {
   constexpr int kLeft = 20;
   constexpr int kRightEdge = Canvas::kWidth - kLeft;
