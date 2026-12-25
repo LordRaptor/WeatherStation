@@ -5,6 +5,7 @@
 
 struct StatusView {
   char network[33];
+  int signal;  // dBm, 0 = unknown
   char place[64];
   char lastUpdate[32];
   char lastNtpSync[32];

@@ -81,6 +81,7 @@ static void updateWeather(bool isScheduled) {
     state.failure = updateFromNetwork(state, error, sizeof(error));
   }
   const bool failed = state.failure != Failure::None;
+  state.userUpdateFailed = failed && !isScheduled;
 
   TimeZone zone;
   const bool hasSchedule =

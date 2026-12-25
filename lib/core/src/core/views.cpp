@@ -144,6 +144,15 @@ void writeUpdated(const Forecast& forecast, const Config& config, const TimeZone
   }
 }
 
+template <typename View>
+void writeFailedUpdate(const Forecast& forecast, const TimeZone& zone, View& view) {
+  if (view.offline) return;  // says more
+  view.offline = true;
+  const CivilTime time = zone.toLocal(forecast.fetchedAt);
+  snprintf(view.updated, sizeof(view.updated), "Update failed, data %02u:%02u",
+           static_cast<unsigned>(time.hour), static_cast<unsigned>(time.minute));
+}
+
 // The clock can be slightly behind the time of the fetch after a sync
 bool isCurrentStale(const Forecast& forecast, uint32_t now) {
   return now > forecast.fetchedAt && now - forecast.fetchedAt > kMaxCurrentAge;
@@ -425,4 +434,12 @@ bool buildDetailsView(const Forecast& forecast, const Config& config, const Time
   writeTime(next("Sunset"), shown.sunset);
   out = view;
   return true;
+}
+
+void showFailedUpdate(const Forecast& forecast, const TimeZone& zone, WeatherView& view) {
+  writeFailedUpdate(forecast, zone, view);
+}
+
+void showFailedUpdate(const Forecast& forecast, const TimeZone& zone, DetailsView& view) {
+  writeFailedUpdate(forecast, zone, view);
 }

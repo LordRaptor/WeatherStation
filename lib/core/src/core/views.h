@@ -57,7 +57,7 @@ struct WeatherView {
   bool hasNightLow;  // only in the morning
   int16_t nightLow;  // from 00:00 to 07:00
   char rainLine[32];  // "Rain from 15:00"
-  bool offline;
+  bool offline;      // `updated` is a warning
   bool paused;       // no updates until the morning
   char updated[40];  // "Updated 07:00", "Offline, data from Fri 07:00" or "Paused until 06:06"
   int16_t hourTemperatures[kChartHours];
@@ -91,6 +91,11 @@ struct DetailsView {
     char value[16];
   } rows[kRows];
 };
+
+// Replaces the text about the age of the data after an update by the user has failed. Otherwise it
+// would look as if the button did not work.
+void showFailedUpdate(const Forecast& forecast, const TimeZone& zone, WeatherView& view);
+void showFailedUpdate(const Forecast& forecast, const TimeZone& zone, DetailsView& view);
 
 // `nextUpdate` is the time of the next planned update, until which the view stays on the display.
 // Returns false if the forecast does not cover both `now` and the day to show.

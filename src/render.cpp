@@ -34,6 +34,7 @@ static void renderStatus(Canvas& canvas, const TimeZone& zone) {
   StatusView view = {};
   strlcpy(view.network, state.network[0] != '\0' ? state.network : "None yet",
           sizeof(view.network));
+  view.signal = state.signal;
   if (state.hasConfig && state.config.hasCoordinates) {
     snprintf(view.place, sizeof(view.place), "%.4f, %.4f", state.config.latitude,
              state.config.longitude);
@@ -145,6 +146,7 @@ static bool renderWeather(Canvas& canvas, const TimeZone& zone) {
                           details)) {
       return false;
     }
+    if (state.userUpdateFailed) showFailedUpdate(state.forecast, zone, details);
     drawDetails(canvas, details);
     return true;
   }
@@ -152,6 +154,7 @@ static bool renderWeather(Canvas& canvas, const TimeZone& zone) {
   if (!buildWeatherView(state.forecast, state.config, zone, now, state.nextWake, failed, view)) {
     return false;
   }
+  if (state.userUpdateFailed) showFailedUpdate(state.forecast, zone, view);
   if (state.screen == Screen::DayParts) {
     drawDayParts(canvas, view);
   } else {
