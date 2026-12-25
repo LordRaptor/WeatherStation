@@ -107,6 +107,9 @@ tomorrow, under a "Tomorrow, ..." heading. The current weather stays. The displa
 first update or button press after that time. After midnight it keeps the evening's image until the
 first update; a button press redraws it for the new day.
 
+**Refresh:** switching screens uses a fast refresh without flicker (about 1 s). It can leave very faint
+traces, so every sixth switch in a row and every update use a full refresh (about 2 s).
+
 **Night:** the last update of the day replaces the update time with "Paused until 06:06", the time of
 the next update. The headings then leave out "Tomorrow" and "Today", so they stay right after
 midnight. The buttons work as always.

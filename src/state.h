@@ -40,6 +40,7 @@ struct State {
   Screen screen;
   Overlay overlay;    // covers `screen`
   uint32_t drawnCrc;  // of the image on the panel, 0 = unknown
+  uint8_t fastRefreshes;  // since the last full one
 
   uint32_t lastScheduledUpdate;  // its slot, if the wake came early
   uint32_t lastNtpSync;
