@@ -10,6 +10,7 @@
 #include "ui/canvas.h"
 #include "ui/fonts.h"
 #include "ui/icons.h"
+#include "ui/logo.h"
 #include "ui/screens.h"
 
 namespace {
@@ -416,7 +417,63 @@ void test_falling_temperature_and_missing_days() {
   checkBoth("falling", view);
 }
 
-void test_status() { check("status", drawStatus, statusView()); }
+// The logo is drawn unchanged, and its frame is blank up to the line above and the texts.
+void checkStatus(const std::string& name, const StatusView& view) {
+  check(name, drawStatus, view);
+  const Box* logo = nullptr;
+  for (const Box& box : boxes) {
+    if (box.right - box.left == kLogo.width && box.bottom - box.top == kLogo.height) logo = &box;
+  }
+  TEST_ASSERT_NOT_NULL(logo);
+  int logoPixels = 0;
+  const int stride = (kLogo.width + 7) / 8;
+  for (int y = 0; y < kLogo.height; ++y) {
+    for (int x = 0; x < kLogo.width; ++x) {
+      const bool black = kLogo.rows[y * stride + x / 8] & (0x80 >> (x % 8));
+      TEST_ASSERT_EQUAL(black, canvas.isBlack(logo->left + x, logo->top + y));
+      logoPixels += black;
+    }
+  }
+  const Box frame = {logo->left - 16, logo->top - 16, logo->right + 16, logo->bottom + 16};
+  TEST_ASSERT_EQUAL_MESSAGE(logoPixels, blackPixels(frame), (name + ": logo clearance").c_str());
+}
+
+void test_bitmap() {
+  const uint8_t rows[] = {0x80, 0x40, 0x01, 0x80};
+  const Bitmap bitmap = {10, 2, rows};
+  canvas.drawBitmap(bitmap, 100, 50);
+  TEST_ASSERT_TRUE(canvas.isBlack(100, 50));
+  TEST_ASSERT_TRUE(canvas.isBlack(109, 50));
+  TEST_ASSERT_TRUE(canvas.isBlack(107, 51));
+  TEST_ASSERT_TRUE(canvas.isBlack(108, 51));
+  TEST_ASSERT_EQUAL(4, blackPixels({0, 0, Canvas::kWidth, Canvas::kHeight}));
+}
+
+void test_status() { checkStatus("status", statusView()); }
+
+void test_status_typical_error() {
+  StatusView view = statusView();
+  set(view.lastError, "Fri 9 October 07:00: The weather server cannot be reached");
+  set(view.note, "SD card not readable, using the last known settings");
+  checkStatus("status-error", view);
+}
+
+void test_status_widest_texts() {
+  StatusView view = statusView();
+  const auto fill = [](char* out, size_t size, const char* unit) {
+    out[0] = '\0';
+    while (strlen(out) + strlen(unit) < size) strcat(out, unit);
+  };
+  fill(view.network, sizeof(view.network), "Ñg");
+  fill(view.place, sizeof(view.place), "Ñg");
+  // Accents above, descenders below: the tallest lines
+  checkStatus("status-accents", view);
+  fill(view.network, sizeof(view.network), "W");
+  fill(view.place, sizeof(view.place), "W");
+  fill(view.lastError, sizeof(view.lastError), "W");
+  fill(view.note, sizeof(view.note), "W");
+  checkStatus("status-widest", view);
+}
 
 void test_status_longest_texts() {
   StatusView view = statusView();
@@ -424,12 +481,12 @@ void test_status_longest_texts() {
   set(view.place, "Llanfairpwllgwyngyllgogerychwyrndrobwll, United Kingdom, Wales");
   set(view.lastError,
       "Could not reach the weather server through any of the 8 networks: connection timed out (-11)");
-  check("status-long-error", drawStatus, view);
+  checkStatus("status-long-error", view);
   set(view.note, "SD card not readable, using the last known configuration. WW");
   set(view.version, "1.2.0-beta.12+debug.abcdef0");
-  check("status-long", drawStatus, view);
+  checkStatus("status-long", view);
   set(view.lastError, "");
-  check("status-long-note", drawStatus, view);
+  checkStatus("status-long-note", view);
 }
 
 void test_status_special_characters() {
@@ -437,7 +494,7 @@ void test_status_special_characters() {
   set(view.network, "Caf\xC3\xA9 \xE4\xB8\xAD\xF0\x9F\x98\x80 \xFF");  // CJK, emoji, invalid
   set(view.place, "Łódź, Poland");
   set(view.version, "dev");
-  check("status-characters", drawStatus, view);
+  checkStatus("status-characters", view);
 }
 
 void test_message() {
@@ -479,7 +536,10 @@ int main() {
   RUN_TEST(test_full_rain_and_flat_temperature);
   RUN_TEST(test_night);
   RUN_TEST(test_falling_temperature_and_missing_days);
+  RUN_TEST(test_bitmap);
   RUN_TEST(test_status);
+  RUN_TEST(test_status_typical_error);
+  RUN_TEST(test_status_widest_texts);
   RUN_TEST(test_status_longest_texts);
   RUN_TEST(test_status_special_characters);
   RUN_TEST(test_message);

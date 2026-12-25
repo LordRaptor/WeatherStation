@@ -128,6 +128,18 @@ void Canvas::drawLine(float x0, float y0, float x1, float y1, float width) {
   }
 }
 
+void Canvas::drawBitmap(const Bitmap& bitmap, int x, int y) {
+  const int stride = (bitmap.width + 7) / 8;
+  for (int row = 0; row < bitmap.height; ++row) {
+    for (int column = 0; column < bitmap.width; ++column) {
+      if (bitmap.rows[row * stride + column / 8] & (0x80 >> (column % 8))) {
+        setPixel(x + column, y + row, true);
+      }
+    }
+  }
+  reportBox({x, y, x + bitmap.width, y + bitmap.height});
+}
+
 Box Canvas::drawGlyphs(const Font& font, int x, int y, const char* text, bool black) {
   Box ink = {kWidth, kHeight, 0, 0};
   while (const uint32_t code = nextCodePoint(text)) {

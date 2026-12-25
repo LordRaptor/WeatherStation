@@ -7,6 +7,7 @@
 
 #include "ui/fonts.h"
 #include "ui/icons.h"
+#include "ui/logo.h"
 
 namespace {
 
@@ -210,6 +211,17 @@ const char* takeLine(const Font& font, const char* text, int width, char* out, s
   return *end == '\n' ? end + 1 : end;
 }
 
+int countLines(const Font& font, int width, int maxLines, const char* text) {
+  int count = 0;
+  while (*text != '\0' && count < maxLines) {
+    char line[200];
+    text = takeLine(font, text, width, line, sizeof(line));
+    while (*text == ' ') ++text;
+    ++count;
+  }
+  return count;
+}
+
 // Draws up to maxLines lines, the last one with an ellipsis if there is more text. Returns the
 // baseline after the last line.
 int drawWrapped(Canvas& canvas, const Font& font, int x, int y, int width, int lineHeight,
@@ -328,22 +340,38 @@ void drawDayParts(Canvas& canvas, const WeatherView& view) {
 
 void drawStatus(Canvas& canvas, const StatusView& view) {
   constexpr int kLeft = 20;
-  constexpr int kValueLeft = 200;
-  constexpr int kWidth = Canvas::kWidth - kLeft - kValueLeft;
-  constexpr int kLineHeight = 26;
-  constexpr int kLastLine = 254;
+  constexpr int kRightEdge = Canvas::kWidth - kLeft;
+  constexpr int kValueLeft = 186;
+  constexpr int kLogoGap = 20;
+  constexpr int kLogoTop = 68;
+  constexpr int kFirstLine = 68;
+  constexpr int kLastLine = 260;
+  constexpr int kShortRows = 5;     // network to next update, one line each
+  constexpr int kVariableLines = 4;  // for error and note together
+  const int logoLeft = kRightEdge - kLogo.width;
+  const int width = logoLeft - kLogoGap - kValueLeft;
   canvas.clear();
 
-  canvas.drawText(fonts::kBold26, kLeft, 32, "Status");
+  canvas.drawText(fonts::kBold26, kLeft, 30, "Status");
   char version[48];
   snprintf(version, sizeof(version), "Version %s", view.version);
-  canvas.drawText(fonts::kRegular23, Canvas::kWidth - kLeft, 32, version, Align::Right);
-  canvas.fillRect({kLeft, 44, Canvas::kWidth - kLeft, 46});
+  canvas.drawText(fonts::kRegular23, kRightEdge, 30, version, Align::Right);
+  canvas.fillRect({kLeft, 42, kRightEdge, 44});
+  canvas.drawBitmap(kLogo, logoLeft, kLogoTop);
 
-  int y = 72;
+  const Font& font = fonts::kRegular23;
+  const char* error = view.lastError[0] != '\0' ? view.lastError : "None";
+  const bool hasNote = view.note[0] != '\0';
+  const int errorLines = countLines(font, width, kVariableLines - hasNote, error);
+  const int noteLines = countLines(font, width, kVariableLines - errorLines, view.note);
+  // Spread out while there is little to show.
+  const int lineHeight = std::min(
+      30, (kLastLine - kFirstLine) / (kShortRows + errorLines + noteLines - 1));
+
+  int y = kFirstLine;
   const auto row = [&](const char* label, const char* value, int maxLines) {
     canvas.drawText(fonts::kBold20, kLeft, y, label);
-    y = drawWrapped(canvas, fonts::kRegular23, kValueLeft, y, kWidth, kLineHeight, maxLines,
+    y = drawWrapped(canvas, font, kValueLeft, y, width, lineHeight, maxLines,
                     value[0] != '\0' ? value : "-");
   };
   row("Network", view.network, 1);
@@ -351,8 +379,8 @@ void drawStatus(Canvas& canvas, const StatusView& view) {
   row("Last update", view.lastUpdate, 1);
   row("Last clock sync", view.lastNtpSync, 1);
   row("Next update", view.nextUpdate, 1);
-  row("Last error", view.lastError[0] != '\0' ? view.lastError : "None", 2);
-  if (view.note[0] != '\0') row("Note", view.note, (kLastLine - y) / kLineHeight + 1);
+  row("Last error", error, errorLines);
+  if (hasNote) row("Note", view.note, noteLines);
 }
 
 void drawMessage(Canvas& canvas, const MessageView& view) {

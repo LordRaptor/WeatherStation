@@ -15,6 +15,13 @@ struct Box {
   bool empty() const { return left >= right || top >= bottom; }
 };
 
+// Rows start at a byte, most significant bit first, 1 = black
+struct Bitmap {
+  uint16_t width;
+  uint16_t height;
+  const uint8_t* rows;
+};
+
 enum class Align : uint8_t { Left, Center, Right };
 
 // 792x272, 1 bit per pixel, row-major, most significant bit first, 1 = white
@@ -41,6 +48,9 @@ class Canvas {
   void fillRect(const Box& box, bool black = true);
   // Round caps. Coordinates are continuous: pixel n covers n to n + 1.
   void drawLine(float x0, float y0, float x1, float y1, float width);
+
+  // Draws only the black pixels.
+  void drawBitmap(const Bitmap& bitmap, int x, int y);
 
   // UTF-8. x is the left edge, centre or right edge, y the baseline.
   void drawText(const Font& font, int x, int y, const char* text, Align align = Align::Left);
