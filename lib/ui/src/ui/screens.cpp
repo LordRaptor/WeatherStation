@@ -471,6 +471,51 @@ void drawDetails(Canvas& canvas, const DetailsView& view) {
   }
 }
 
+void drawIconPage(Canvas& canvas, int page) {
+  constexpr int kPerPage = 8;
+  constexpr int kColumns = 4;
+  constexpr int kColumnWidth = 190;
+  constexpr int kFirstColumn = Canvas::kWidth / 2 - kColumnWidth * 3 / 2;  // centre
+  constexpr int kRowHeight = 108;
+  constexpr int kIconSize = 80;
+  static constexpr struct {
+    Icon icon;
+    const char* name;
+  } kIcons[kIconPages][kPerPage] = {
+      {{Icon::Clear, "Clear"},
+       {Icon::PartlyCloudy, "Partly cloudy"},
+       {Icon::Overcast, "Overcast"},
+       {Icon::Fog, "Fog"},
+       {Icon::ClearNight, "Clear night"},
+       {Icon::PartlyCloudyNight, "Partly cloudy night"},
+       {Icon::Thunder, "Thunderstorm"},
+       {Icon::Hail, "Storm with hail"}},
+      {{Icon::Drizzle, "Drizzle"},
+       {Icon::Showers, "Showers"},
+       {Icon::Rain, "Rain"},
+       {Icon::HeavyRain, "Heavy rain"},
+       {Icon::FreezingRain, "Freezing rain"},
+       {Icon::ShowersNight, "Showers at night"},
+       {Icon::Snow, "Snow"},
+       {Icon::HeavySnow, "Heavy snow"}}};
+  canvas.clear();
+
+  char text[24];
+  canvas.drawText(fonts::kBold26, 20, 30, "Weather icons");
+  canvas.drawText(fonts::kBold16, 224, 29,
+                  page + 1 < kIconPages ? "Menu: next page, Exit: weather"
+                                        : "Menu: status, Exit: weather");
+  snprintf(text, sizeof(text), "Page %d of %d", page + 1, kIconPages);
+  canvas.drawText(fonts::kBold22, Canvas::kWidth - 20, 30, text, Align::Right);
+  canvas.fillRect({20, 42, Canvas::kWidth - 20, 44});
+  for (int i = 0; i < kPerPage; ++i) {
+    const int x = kFirstColumn + i % kColumns * kColumnWidth;
+    const int top = 52 + i / kColumns * kRowHeight;
+    drawIcon(canvas, kIcons[page][i].icon, x - kIconSize / 2, top, kIconSize);
+    canvas.drawText(fonts::kBold20, x, top + kIconSize + 18, kIcons[page][i].name, Align::Center);
+  }
+}
+
 void drawStatus(Canvas& canvas, const StatusView& view) {
   constexpr int kLeft = 20;
   constexpr int kRightEdge = Canvas::kWidth - kLeft;
@@ -486,6 +531,7 @@ void drawStatus(Canvas& canvas, const StatusView& view) {
   canvas.clear();
 
   canvas.drawText(fonts::kBold26, kLeft, 30, "Status");
+  canvas.drawText(fonts::kBold16, kLeft + 110, 29, "Menu: weather icons");
   char version[48];
   snprintf(version, sizeof(version), "Version %s", view.version);
   canvas.drawText(fonts::kRegular23, kRightEdge, 30, version, Align::Right);

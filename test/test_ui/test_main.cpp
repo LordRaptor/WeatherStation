@@ -661,6 +661,20 @@ void test_details_unknown_values() {
   check("details-unknown", drawDetails, view);
 }
 
+void drawIconPages(Canvas& target, const int& page) { drawIconPage(target, page); }
+
+void test_icon_pages() {
+  int icons = 0;
+  for (int page = 0; page < kIconPages; ++page) {
+    check("icons-" + std::to_string(page + 1), drawIconPages, page);
+    for (const Box& box : boxes) {
+      if (box.right - box.left != 80 || box.bottom - box.top != 80) continue;
+      ++icons;
+    }
+  }
+  TEST_ASSERT_EQUAL(sizeof(kAllIcons) / sizeof(kAllIcons[0]), icons);
+}
+
 void test_status_typical_error() {
   StatusView view = statusView();
   set(view.lastError, "Fri 9 October 07:00: The weather server cannot be reached");
@@ -758,6 +772,7 @@ int main() {
   RUN_TEST(test_details_at_every_hour);
   RUN_TEST(test_details_extremes);
   RUN_TEST(test_details_unknown_values);
+  RUN_TEST(test_icon_pages);
   RUN_TEST(test_status_typical_error);
   RUN_TEST(test_status_widest_texts);
   RUN_TEST(test_status_longest_texts);

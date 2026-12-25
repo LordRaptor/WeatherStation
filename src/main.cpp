@@ -101,23 +101,25 @@ static void updateWeather(bool isScheduled) {
     LOG("Update failed (%u scheduled ones in a row): %s", state.failureCount, error);
   }
   scheduleNextWake(hasSchedule ? &zone : nullptr, isScheduled);
-  state.statusShown = false;
+  state.overlay = Overlay::None;
 }
 
 // For all buttons except the rotary press, which starts an update
 static void changeScreen(Button button) {
   switch (button) {
     case Button::Menu:
-      state.statusShown = true;
+      state.overlay = state.overlay == Overlay::Icons2
+                          ? Overlay::Status
+                          : static_cast<Overlay>(static_cast<int>(state.overlay) + 1);
       break;
     case Button::Exit:
-      state.statusShown = false;
+      state.overlay = Overlay::None;
       state.screen = Screen::DayCurve;
       break;
     case Button::Up:
     case Button::Down:
-      if (state.statusShown) {
-        state.statusShown = false;
+      if (state.overlay != Overlay::None) {
+        state.overlay = Overlay::None;
       } else {
         constexpr int kScreens = 3;
         const int step = button == Button::Down ? 1 : kScreens - 1;
