@@ -93,13 +93,14 @@ Other zones are in the [posix_tz_db list](https://github.com/nayarsystems/posix_
 
 | Button | Action |
 | --- | --- |
-| Rotary up / down | Step through the three views, or leave the status screen |
+| Rotary up / down | Step through the three views, or leave the status screen or icon pages |
 | Rotary press | Read the card, update now and redraw |
-| Menu | Status screen: network, place, last and next update, clock sync, last error, version |
+| Menu | Status screen: network, place, last and next update, clock sync, last error, version. Press again for two pages that explain the weather icons |
 | Exit | Day curve |
 
 Only the rotary press uses Wi-Fi. The chosen view stays until the first scheduled update of the
-next day, which returns to the day curve. Every update closes the status screen.
+next day, which returns to the day curve. Every update closes the status screen
+and icon pages.
 
 **Evening:** from `show_tomorrow_from` the chart, parts of the day, high/low and rain line show
 tomorrow, under a "Tomorrow, ..." heading. The current weather stays. The display changes at the

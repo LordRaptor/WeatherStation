@@ -7,6 +7,9 @@
 
 enum class Screen : uint8_t { DayCurve, DayParts, Details };
 
+// Covers the screen until a button or an update closes it. Menu steps through them.
+enum class Overlay : uint8_t { None, Status, Icons1, Icons2 };
+
 // Outcome of the last update
 enum class Failure : uint8_t {
   None,
@@ -35,7 +38,7 @@ struct State {
   char network[33];  // last one that worked
 
   Screen screen;
-  bool statusShown;   // the status screen covers `screen`
+  Overlay overlay;    // covers `screen`
   uint32_t drawnCrc;  // of the image on the panel, 0 = unknown
 
   uint32_t lastScheduledUpdate;  // its slot, if the wake came early

@@ -22,5 +22,10 @@ struct MessageView {
 void drawDayCurve(Canvas& canvas, const WeatherView& view);
 void drawDayParts(Canvas& canvas, const WeatherView& view);
 void drawDetails(Canvas& canvas, const DetailsView& view);
+
+// Explains the weather icons. `page` counts from 0.
+constexpr int kIconPages = 2;
+void drawIconPage(Canvas& canvas, int page);
+
 void drawStatus(Canvas& canvas, const StatusView& view);
 void drawMessage(Canvas& canvas, const MessageView& view);

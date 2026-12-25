@@ -162,8 +162,10 @@ void renderScreen(bool force) {
   TimeZone zone;
   if (state.hasConfig) TimeZone::parse(state.config.timezone, zone);
 
-  if (state.statusShown) {
+  if (state.overlay == Overlay::Status) {
     renderStatus(canvas, zone);
+  } else if (state.overlay != Overlay::None) {
+    drawIconPage(canvas, state.overlay == Overlay::Icons1 ? 0 : 1);
   } else if (!renderWeather(canvas, zone)) {
     renderMessage(canvas);
   }

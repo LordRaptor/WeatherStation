@@ -70,7 +70,7 @@ Hardware facts come from Elecrow's V1.3 schematic and examples. The owner's boar
 | Timer | Read config, fetch, draw |
 | Rotary up / down | Step through A, B and Details, no Wi-Fi. From the status screen: return to the last view **(call)** |
 | Rotary press | Read config, fetch now, draw. Also works at night |
-| Menu | Status screen, no Wi-Fi |
+| Menu | Status screen, then icon page 1, icon page 2 and status again, no Wi-Fi |
 | Exit | View A, no Wi-Fi |
 
 After a button action the board stays awake about 5 seconds for further presses **(call)**. It must
@@ -192,6 +192,7 @@ pixels are the builder's.
   ones show as "-" or "unknown" and never make the update fail.
 - **Status.** Connected network, resolved place, last update, last NTP sync, last error, next update,
   firmware version.
+- **Icon pages.** All icons with their names, on two numbered pages.
 
 In tomorrow mode the heading and the rain line must both fit in A, and B needs room for the heading.
 
