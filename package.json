@@ -1,0 +1,14 @@
+{
+  "name": "weatherstation",
+  "version": "0.0.0-development",
+  "private": true,
+  "description": "Release tooling for the WeatherStation firmware",
+  "scripts": {
+    "release": "semantic-release"
+  },
+  "devDependencies": {
+    "@semantic-release/exec": "8.0.1",
+    "conventional-changelog-conventionalcommits": "10.4.3",
+    "semantic-release": "26.0.3"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "branches": ["main"],
+  "tagFormat": "v${version}",
+  "plugins": [
+    ["@semantic-release/commit-analyzer", { "preset": "conventionalcommits" }],
+    ["@semantic-release/release-notes-generator", { "preset": "conventionalcommits" }],
+    ["@semantic-release/exec", {
+      "prepareCmd": "FIRMWARE_VERSION=${nextRelease.version} pio run && mkdir -p dist && cp .pio/build/crowpanel_579/firmware.bin .pio/build/crowpanel_579/bootloader.bin .pio/build/crowpanel_579/partitions.bin dist/"
+    }],
+    ["@semantic-release/github", { "assets": ["dist/*.bin"] }]
+  ]
+}

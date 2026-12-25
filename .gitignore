@@ -1,0 +1,10 @@
+.pio/
+.idea/
+.vscode/
+node_modules/
+dist/
+__pycache__/
+
+# Local credentials
+.env
+include/secrets.h
