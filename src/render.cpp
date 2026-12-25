@@ -160,8 +160,12 @@ static bool renderWeather(Canvas& canvas, const TimeZone& zone) {
   return true;
 }
 
-void renderScreen(bool force) {
-  static Canvas canvas;  // 27 KB
+static constexpr uint8_t kMaxFastRefreshes = 5;  // then a full one removes the traces
+
+static Canvas shown;  // on the panel, 27 KB
+static bool isShownKnown = false;
+
+static uint32_t draw(Canvas& canvas) {
   TimeZone zone;
   if (state.hasConfig) TimeZone::parse(state.config.timezone, zone);
 
@@ -173,13 +177,27 @@ void renderScreen(bool force) {
     renderMessage(canvas);
   }
 
-  const uint32_t crc =
-      esp_rom_crc32_le(0, canvas.data(), Canvas::kWidth / 8 * Canvas::kHeight) | 1;  // never 0
+  return esp_rom_crc32_le(0, canvas.data(), Canvas::kWidth / 8 * Canvas::kHeight) | 1;  // never 0
+}
+
+void recallScreen() {
+  // The image can differ, for example because the hour has changed
+  isShownKnown = draw(shown) == state.drawnCrc;
+  LOG("The image on the panel is %s", isShownKnown ? "known" : "unknown");
+}
+
+void renderScreen(bool force, bool clean) {
+  static Canvas canvas;  // 27 KB
+  const uint32_t crc = draw(canvas);
   if (!force && crc == state.drawnCrc) {
     LOG("The panel already shows this");
     return;
   }
+  const bool fast = !clean && isShownKnown && state.fastRefreshes < kMaxFastRefreshes;
   state.drawnCrc = 0;
-  showOnPanel(canvas);
+  showOnPanel(canvas, fast ? &shown : nullptr);
   state.drawnCrc = crc;
+  state.fastRefreshes = fast ? state.fastRefreshes + 1 : 0;
+  shown = canvas;
+  isShownKnown = true;
 }

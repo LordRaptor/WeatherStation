@@ -210,8 +210,9 @@ Rules **(call)**:
   thunderstorm, hail, freezing rain or drizzle; night versions of clear, partly cloudy and showers for
   "now". Freezing rain is the most severe, also for a day whose own code says otherwise.
 - The degree sign must render. The bundled Adafruit GFX fonts do not contain it.
-- Use a full refresh for updates. View switches may use a faster refresh if it leaves no ghosting on
-  the real panel.
+- Use a full refresh for updates and for every sixth screen switch in a row. Other switches use a fast
+  refresh; its very faint ghosting was judged acceptable on the real panel. It needs the old image,
+  which is drawn again from the stored state after a wake and must match the stored checksum.
 
 ## Configuration
 

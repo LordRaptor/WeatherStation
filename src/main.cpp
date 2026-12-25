@@ -150,7 +150,7 @@ static void sleepAfterCrash() {
   state.nextWake = currentTime() + retryDelay(count);
   // One crash is retried quietly. After the second the old image needs an explanation, but only
   // once, as drawing may be what fails. A low battery cannot afford a refresh.
-  if (count == 2 && esp_reset_reason() != ESP_RST_BROWNOUT) renderScreen(true);
+  if (count == 2 && esp_reset_reason() != ESP_RST_BROWNOUT) renderScreen(true, true);
   const bool isStuck = waitForRelease(kStuckButtonMs) == ButtonState::Stuck;
   enterDeepSleep(retryDelay(count), wakeButtonMask(isStuck), true);
 }
@@ -172,11 +172,14 @@ void setup() {
                    (state.failure == Failure::Crashed && !state.hasConfig);
   bool isScheduled = updateDue;
   bool redraw = true;
+  bool clean = false;        // full refresh after an update, fast ones for the other buttons
   bool force = false;        // the user asked for an update and must see that it happened
   uint32_t updatedAt = 0;    // millis()
   uint32_t windowStart = 0;  // of the time for further presses
   uint32_t windowLength = 0;
   uint32_t buttonStart = 0;  // of the time limit for buttons
+
+  if (!updateDue) recallScreen();
 
   while (true) {
     extendAwakeLimit();
@@ -186,7 +189,7 @@ void setup() {
       updateDue = false;
       updatedAt = millis();
       if (isScheduled) buttonStart = updatedAt;
-      redraw = true;
+      redraw = clean = true;
     }
 
     // Before drawing, only take what has piled up, so several presses cost one refresh
@@ -205,8 +208,8 @@ void setup() {
         isScheduled = false;
       }
     } else if (redraw) {
-      renderScreen(force);
-      redraw = force = false;
+      renderScreen(force, clean);
+      redraw = force = clean = false;
       windowStart = millis();
     } else {
       const ButtonState buttons =
