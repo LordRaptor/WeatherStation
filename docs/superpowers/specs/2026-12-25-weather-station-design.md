@@ -102,8 +102,9 @@ fetch fails. Any scheduled update closes the status screen **(call)**.
 ### Today and tomorrow
 
 From 20:00 (configurable) both views show tomorrow, headed for example "Tomorrow, Sat 10 October".
-The "now" values stay current. High and low refer to the day shown and are labelled as such. The
-four-day list starts with the day after the day shown.
+The "now" values stay current. High and low refer to the day shown, 07-22h like the chart, and
+are labelled as such. The four-day list starts with the day after the day shown and keeps whole-day
+values.
 
 After midnight the display keeps the previous evening's image until the first update. Its explicit
 date keeps it unambiguous. A button press at night redraws it as "today" **(call)**.
@@ -176,8 +177,10 @@ pixels are the builder's.
 
 - **A, day curve (main).** Left: date, icon, temperature, feels-like, high/low, wind, update time.
   Middle: temperature line and rain probability bars for 07-22h, with a rain line on top. Right: next
-  four days. When today is shown, the
-  current hour is highlighted on the axis, and past hours are faded to a dotted line and hollow bars.
+  four days. When today is shown, the current hour is highlighted on the axis, and past hours are
+  faded to a dotted line and hollow bars. A dotted line marks 100% rain probability.
+  Until noon the left column also shows the night's low (00:00 to 07:00), inverted at 3° or below
+  because roads may be icy. The evening view does not show it.
 - **B, parts of the day.** Left: now. Right: Morning, Midday, Afternoon, Evening, each with icon,
   temperature and rain chance. Bottom: date, update time, next four days. The current part's label is
   inverted when today is shown **(call)**.

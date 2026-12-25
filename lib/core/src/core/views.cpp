@@ -15,6 +15,7 @@ constexpr int kDaylightFirstHour = 7;
 constexpr int kDaylightEndHour = 20;
 
 constexpr int kPartCount = 4;
+constexpr int kNightLowEndHour = 12;  // shown before this
 constexpr int kPartBounds[kPartCount + 1] = {6, 11, 14, 18, 22};  // end exclusive
 
 const char* const kWeekdays[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
@@ -191,8 +192,6 @@ bool buildWeatherView(const Forecast& forecast, const Config& config, const Time
     view.feelsLike = toDegrees(forecast.current.feelsLike);
     view.wind = forecast.current.wind;
   }
-  view.high = toDegrees(forecast.days[shownDay].high);
-  view.low = toDegrees(forecast.days[shownDay].low);
 
   const uint32_t shownUntil = std::max(now, nextUpdate);
   view.offline = lastFetchFailed && shownUntil > forecast.fetchedAt + kMaxCurrentAge;
@@ -218,6 +217,20 @@ bool buildWeatherView(const Forecast& forecast, const Config& config, const Time
     const HourForecast& hour = *hours[kChartFirstHour - kFirstHour + i];
     view.hourTemperatures[i] = toDegrees(hour.temperature);
     view.hourRain[i] = hour.rainProbability;
+  }
+  const auto range =
+      std::minmax_element(view.hourTemperatures, view.hourTemperatures + kChartHours);
+  view.low = *range.first;
+  view.high = *range.second;
+
+  // For the roads in the morning. The forecast can start after midnight, so take the hours it has.
+  if (!view.tomorrow && today.hour < kNightLowEndHour) {
+    const int last = findHour(forecast, utcOfShownDay(kChartFirstHour));
+    const int first = std::max(findHour(forecast, utcOfShownDay(0)), 0);
+    int16_t lowest = forecast.hours[first].temperature;
+    for (int i = first; i <= last; ++i) lowest = std::min(lowest, forecast.hours[i].temperature);
+    view.hasNightLow = true;
+    view.nightLow = toDegrees(lowest);
   }
   const int chartIndex = std::min(std::max(today.hour - kChartFirstHour, -1), kChartHours);
   view.currentHourIndex = static_cast<int8_t>(view.tomorrow ? -1 : chartIndex);

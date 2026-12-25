@@ -102,7 +102,9 @@ WeatherView todayView() {
   view.feelsLike = 1;
   view.wind = 18;
   view.high = 12;
-  view.low = 3;
+  view.low = 4;
+  view.hasNightLow = true;
+  view.nightLow = 2;
   set(view.rainLine, "Rain from 15:00");
   set(view.updated, "Updated 07:00");
   setHours(view, {4, 5, 6, 8, 10, 11, 12, 12, 11, 9, 8, 8, 7, 7, 6, 6},
@@ -123,6 +125,7 @@ WeatherView todayView() {
 WeatherView tomorrowView() {
   WeatherView view = todayView();
   view.tomorrow = true;
+  view.hasNightLow = false;
   set(view.heading, "Tomorrow, Sat 10 October");
   view.icon = Icon::PartlyCloudyNight;
   view.temperature = 7;
@@ -154,6 +157,7 @@ WeatherView coldView() {
   view.wind = 104;
   view.high = -12;
   view.low = -18;
+  view.hasNightLow = false;
   set(view.rainLine, "Snow from 15:00");
   setHours(view, {-18, -18, -17, -16, -15, -14, -13, -12, -12, -13, -14, -15, -16, -16, -17, -18},
            {5, 5, 10, 10, 20, 30, 40, 45, 70, 80, 90, 90, 70, 60, 50, 40});
@@ -324,6 +328,49 @@ void test_current_hour_is_highlighted_on_the_axis() {
   }
 }
 
+// Plates in the left column above the update time
+int nightPlates(void (*draw)(Canvas&, const WeatherView&), const WeatherView& view) {
+  boxes.clear();
+  draw(canvas, view);
+  int count = 0;
+  for (const Box& box : boxes) {
+    const bool isPlate =
+        canvas.isBlack(box.left, box.top) && canvas.isBlack(box.right - 1, box.bottom - 1);
+    if (box.right < 243 && box.top > 200 && box.bottom < 242 && isPlate) ++count;
+  }
+  return count;
+}
+
+void test_night_low_stands_out_when_roads_may_freeze() {
+  WeatherView view = todayView();
+  for (int low : {-12, 0, 3}) {
+    view.nightLow = low;
+    TEST_ASSERT_EQUAL(1, nightPlates(drawDayCurve, view));
+    checkLayout("a-night-low " + std::to_string(low));
+  }
+  view.nightLow = 4;
+  TEST_ASSERT_EQUAL(0, nightPlates(drawDayCurve, view));
+  checkLayout("a-night-low 4");
+  const size_t withNightLow = boxes.size();
+  view.hasNightLow = false;
+  TEST_ASSERT_EQUAL(0, nightPlates(drawDayCurve, view));
+  TEST_ASSERT_EQUAL(withNightLow - 1, boxes.size());
+}
+
+void test_line_at_100_percent_rain() {
+  WeatherView view = todayView();
+  for (uint8_t& rain : view.hourRain) rain = 0;
+  drawDayCurve(canvas, view);
+  const Box line = {256, 176, 570, 177};
+  TEST_ASSERT_INT_WITHIN(40, 105, blackPixels(line));  // dotted
+  TEST_ASSERT_TRUE(canvas.isBlack(256, 176));
+  view.hourRain[5] = 100;
+  view.currentHourIndex = -1;
+  drawDayCurve(canvas, view);
+  TEST_ASSERT_EQUAL(14, blackPixels({356, 176, 370, 177}));  // the bar reaches the line
+  TEST_ASSERT_EQUAL(0, blackPixels({356, 175, 370, 176}));
+}
+
 void test_axis_keeps_its_ends_outside_the_chart_hours() {
   WeatherView view = todayView();
   for (int i : {-1, static_cast<int>(kChartHours)}) {
@@ -357,6 +404,8 @@ void test_random_days() {
     view.feelsLike = random(-39, 50);
     view.high = random(-9, 45);
     view.low = random(-29, view.high);
+    view.hasNightLow = !view.tomorrow && random(0, 1) == 1;
+    view.nightLow = random(-29, 30);
     for (DayColumn& day : view.days) {
       day.icon = static_cast<Icon>(random(0, 9));
       day.high = random(-19, 45);
@@ -369,9 +418,9 @@ void test_random_days() {
     if (!view.tomorrow) view.parts[random(0, 3)].isCurrent = true;
     boxes.clear();
     drawDayCurve(canvas, view);
-    // Everything except the point labels adds up to 27 boxes today and 28 for tomorrow. At
-    // least the maximum must have its label.
-    TEST_ASSERT_GREATER_THAN(view.tomorrow ? 28 : 27, boxes.size());
+    // Everything except the point labels adds up to 27 boxes today, 28 with the night's low and 28
+    // for tomorrow. At least the maximum must have its label.
+    TEST_ASSERT_GREATER_THAN(view.tomorrow || view.hasNightLow ? 28 : 27, boxes.size());
     checkLayout("a-random " + std::to_string(run));
     boxes.clear();
     drawDayParts(canvas, view);
@@ -385,6 +434,7 @@ void test_afternoon() {
   view.temperature = 11;
   view.feelsLike = 9;
   view.currentHourIndex = 8;
+  view.hasNightLow = false;
   set(view.rainLine, "Rain until 20:00");
   set(view.updated, "Updated 15:00");
   view.parts[0].isCurrent = false;
@@ -398,6 +448,7 @@ void test_offline() {
   WeatherView view = todayView();
   view.offline = true;
   set(view.updated, "Offline, data from Wed 07:00");
+  view.nightLow = -28;
   checkBoth("offline", view);
 }
 
@@ -427,6 +478,7 @@ void test_heat() {
   setHours(view, {24, 25, 27, 30, 32, 34, 36, 37, 38, 38, 37, 35, 33, 30, 28, 27},
            {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
   view.currentHourIndex = 9;
+  view.hasNightLow = false;
   view.parts[0] = {Icon::Clear, 27, 0, false};
   view.parts[1] = {Icon::Clear, 34, 0, false};
   view.parts[2] = {Icon::Clear, 38, 0, true};
@@ -457,6 +509,7 @@ void test_night() {
   view.feelsLike = -9;
   view.high = 3;
   view.low = -6;
+  view.hasNightLow = false;
   set(view.updated, "Updated 23:00");
   setHours(view, {-5, -6, -6, -4, -1, 1, 3, 3, 2, 0, -2, -3, -4, -4, -5, -5},
            {0, 0, 0, 0, 0, 5, 5, 10, 10, 5, 0, 0, 0, 0, 0, 0});
@@ -585,6 +638,8 @@ int main() {
   RUN_TEST(test_today_at_every_hour);
   RUN_TEST(test_past_hours_are_faded);
   RUN_TEST(test_axis_keeps_its_ends_outside_the_chart_hours);
+  RUN_TEST(test_night_low_stands_out_when_roads_may_freeze);
+  RUN_TEST(test_line_at_100_percent_rain);
   RUN_TEST(test_current_hour_is_highlighted_on_the_axis);
   RUN_TEST(test_random_days);
   RUN_TEST(test_afternoon);

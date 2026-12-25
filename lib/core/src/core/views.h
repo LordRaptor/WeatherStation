@@ -46,8 +46,10 @@ struct WeatherView {
   int16_t temperature;
   int16_t feelsLike;
   int16_t wind;
-  int16_t high;
+  int16_t high;  // of the hours in the chart
   int16_t low;
+  bool hasNightLow;  // only in the morning
+  int16_t nightLow;  // from 00:00 to 07:00
   char rainLine[32];  // "Rain from 15:00"
   bool offline;
   char updated[40];  // "Updated 07:00" or "Offline, data from Fri 07:00"
