@@ -53,21 +53,21 @@ static const char kSmallForecast[] = R"json({
 // --- URLs ---
 
 static void test_forecast_url_requests_all_fields() {
-  char url[512];
+  char url[640];
   const size_t length = buildForecastUrl(52.52, -13.405, url, sizeof(url));
   TEST_ASSERT_EQUAL_STRING(
       "https://api.open-meteo.com/v1/forecast?latitude=52.5200&longitude=-13.4050"
       "&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m"
       "&hourly=temperature_2m,apparent_temperature,precipitation_probability,weather_code,"
-      "wind_speed_10m"
-      "&daily=weather_code,temperature_2m_max,temperature_2m_min"
+      "wind_speed_10m,relative_humidity_2m,precipitation,wind_gusts_10m,pressure_msl"
+      "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max"
       "&timezone=auto&timeformat=unixtime&forecast_days=6",
       url);
   TEST_ASSERT_EQUAL(strlen(url), length);
 }
 
 static void test_forecast_url_reports_a_small_buffer() {
-  char url[512];
+  char url[640];
   const size_t length = buildForecastUrl(52.52, 13.405, url, sizeof(url));
   TEST_ASSERT_TRUE(length > 0);
   TEST_ASSERT_EQUAL(length, buildForecastUrl(52.52, 13.405, url, length + 1));
@@ -133,6 +133,56 @@ static void test_forecast_reads_the_recorded_response() {
   TEST_ASSERT_EQUAL_UINT8(61, forecast.days[0].weatherCode);
   TEST_ASSERT_EQUAL_UINT32(1798585200, forecast.days[5].start);
   TEST_ASSERT_EQUAL_INT16(88, forecast.days[5].high);
+}
+
+static void test_forecast_reads_the_details() {
+  Forecast forecast{};
+  TEST_ASSERT_TRUE(parse(kBerlinDetails, forecast));
+  TEST_ASSERT_EQUAL_UINT8(91, forecast.hours[0].humidity);
+  TEST_ASSERT_EQUAL_UINT8(80, forecast.hours[15].humidity);
+  TEST_ASSERT_EQUAL_UINT16(10177, forecast.hours[0].pressure);
+  TEST_ASSERT_EQUAL_UINT16(10287, forecast.hours[24].pressure);
+  TEST_ASSERT_EQUAL_UINT16(0, forecast.hours[0].rain);
+  // Rain and gusts cover the hour before
+  TEST_ASSERT_EQUAL_UINT8(21, forecast.hours[0].gust);  // API index 1: 20.5
+  TEST_ASSERT_EQUAL_UINT8(3, forecast.hours[6].gust);
+  TEST_ASSERT_EQUAL_UINT32(1798182988, forecast.days[0].sunrise);
+  TEST_ASSERT_EQUAL_UINT32(1798210583, forecast.days[0].sunset);
+  TEST_ASSERT_EQUAL_UINT8(7, forecast.days[0].uvIndex);
+  TEST_ASSERT_EQUAL_UINT8(5, forecast.days[3].uvIndex);  // 0.45
+}
+
+static void test_forecast_shifts_the_amount_of_rain() {
+  const std::string json = replaced(
+      kSmallForecast, "[9.5]}", "[9.5], \"precipitation\": [2.34], \"wind_gusts_10m\": [31.4]}");
+  Forecast forecast;
+  TEST_ASSERT_TRUE(parse(json, forecast));
+  TEST_ASSERT_EQUAL_UINT16(23, forecast.hours[0].rain);  // the last hour keeps its own
+  TEST_ASSERT_EQUAL_UINT8(31, forecast.hours[0].gust);
+}
+
+static void assertNoDetails(const Forecast& forecast) {
+  TEST_ASSERT_EQUAL_UINT8(kUnknown8, forecast.hours[0].humidity);
+  TEST_ASSERT_EQUAL_UINT8(kUnknown8, forecast.hours[0].gust);
+  TEST_ASSERT_EQUAL_UINT16(kUnknown16, forecast.hours[0].rain);
+  TEST_ASSERT_EQUAL_UINT16(kUnknown16, forecast.hours[0].pressure);
+  TEST_ASSERT_EQUAL_UINT32(0, forecast.days[0].sunrise);
+  TEST_ASSERT_EQUAL_UINT32(0, forecast.days[0].sunset);
+  TEST_ASSERT_EQUAL_UINT8(kUnknown8, forecast.days[0].uvIndex);
+}
+
+// The weather itself must not depend on the details.
+static void test_forecast_is_valid_without_details() {
+  Forecast forecast;
+  TEST_ASSERT_TRUE(parse(kSmallForecast, forecast));
+  assertNoDetails(forecast);
+  std::string json = replaced(kSmallForecast, "[9.5]}",
+                              "[9.5], \"precipitation\": [null], \"wind_gusts_10m\": [-1], "
+                              "\"relative_humidity_2m\": [101], \"pressure_msl\": \"x\"}");
+  json = replaced(json, "[-18.9]}",
+                  "[-18.9], \"sunrise\": [null], \"sunset\": [], \"uv_index_max\": [null]}");
+  TEST_ASSERT_TRUE(parse(json, forecast));
+  assertNoDetails(forecast);
 }
 
 static void test_forecast_reads_negative_and_integer_values() {
@@ -330,6 +380,9 @@ int main() {
   RUN_TEST(test_geocoding_url_keeps_unreserved_characters);
   RUN_TEST(test_geocoding_url_reports_a_small_buffer);
   RUN_TEST(test_forecast_reads_the_recorded_response);
+  RUN_TEST(test_forecast_reads_the_details);
+  RUN_TEST(test_forecast_shifts_the_amount_of_rain);
+  RUN_TEST(test_forecast_is_valid_without_details);
   RUN_TEST(test_forecast_reads_negative_and_integer_values);
   RUN_TEST(test_forecast_shifts_rain_and_code_to_the_hour_they_describe);
   RUN_TEST(test_forecast_last_hour_keeps_its_own_rain_and_code);

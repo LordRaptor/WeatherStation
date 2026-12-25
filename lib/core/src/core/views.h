@@ -67,7 +67,34 @@ struct WeatherView {
   uint8_t dayCount;
 };
 
+// All numbers for today from midnight to midnight, also while the other views show tomorrow.
+struct DetailsView {
+  static constexpr int kHours = 24;
+  static constexpr int kRows = 8;
+  char heading[40];  // "Today, Fri 9 October"
+  bool offline;
+  char updated[40];  // as in WeatherView
+  int8_t currentHour;
+  int16_t temperatures[kHours];  // tenths of a degree, like feelsLike
+  int16_t feelsLike[kHours];
+  char temperatureLine[64];
+  bool hasHumidity;
+  uint8_t humidity[kHours];
+  char humidityLine[32];
+  bool hasRain;
+  uint16_t rain[kHours];  // tenths of a millimetre
+  char rainLine[48];
+  struct {
+    const char* label;
+    char value[16];
+  } rows[kRows];
+};
+
 // `nextUpdate` is the time of the next planned update, until which the view stays on the display.
 // Returns false if the forecast does not cover both `now` and the day to show.
 bool buildWeatherView(const Forecast& forecast, const Config& config, const TimeZone& zone,
                       uint32_t now, uint32_t nextUpdate, bool lastFetchFailed, WeatherView& out);
+
+// Like buildWeatherView. Unknown values become "-".
+bool buildDetailsView(const Forecast& forecast, const TimeZone& zone, uint32_t now,
+                      uint32_t nextUpdate, bool lastFetchFailed, DetailsView& out);

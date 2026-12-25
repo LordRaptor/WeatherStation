@@ -119,8 +119,9 @@ static void changeScreen(Button button) {
       if (state.statusShown) {
         state.statusShown = false;
       } else {
-        state.screen =
-            state.screen == Screen::DayCurve ? Screen::DayParts : Screen::DayCurve;
+        constexpr int kScreens = 3;
+        const int step = button == Button::Down ? 1 : kScreens - 1;
+        state.screen = static_cast<Screen>((static_cast<int>(state.screen) + step) % kScreens);
       }
       break;
     case Button::Press:

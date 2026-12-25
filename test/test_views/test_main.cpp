@@ -28,12 +28,12 @@ static void makeForecast(uint32_t start, uint32_t fetchedAt) {
   forecast.hourCount = 144;
   for (int i = 0; i < 144; ++i) {
     // Day in the hundreds of tenths, hour in the units: day 1, 15:00 is 25 degrees
-    forecast.hours[i] = {static_cast<int16_t>((i / 24) * 100 + (i % 24) * 10), 0, 0, 3, 5};
+    forecast.hours[i] = {static_cast<int16_t>((i / 24) * 100 + (i % 24) * 10), 0, 0, 3, 5, 60, 20, 0, 10200};
   }
   forecast.dayCount = 6;
   for (int i = 0; i < 6; ++i) {
     forecast.days[i] = {start + i * kDay, static_cast<int16_t>(120 + i * 10),
-                        static_cast<int16_t>(30 + i * 10), 3};
+                        static_cast<int16_t>(30 + i * 10), 3, 5, 0, 0};
   }
 }
 
@@ -504,7 +504,7 @@ static void test_now_uses_current_values_while_fresh() {
 }
 
 static void test_now_uses_hourly_data_once_older_than_two_hours() {
-  forecast.hours[9] = {112, 85, 0, 61, 33};
+  forecast.hours[9] = {112, 85, 0, 61, 33, 60, 20, 0, 10200};
   TEST_ASSERT_TRUE(build(at(9, 1)));
   TEST_ASSERT_EQUAL_INT16(11, view.temperature);
   TEST_ASSERT_EQUAL_INT16(9, view.feelsLike);
@@ -675,6 +675,100 @@ static void test_changeover_in_spring_with_data_from_before() {
   TEST_ASSERT_EQUAL_INT16(14, view.days[0].high);
 }
 
+// --- Details ---
+
+static DetailsView details;
+
+static bool buildDetails(uint32_t now, bool lastFetchFailed = false) {
+  memset(&details, 0, sizeof(details));
+  return buildDetailsView(forecast, zone, now, 0, lastFetchFailed, details);
+}
+
+static void test_details_of_the_recorded_berlin_response() {
+  const uint32_t now = zone.toUtc(2026, 12, 25, 21 * 60 + 5);
+  TEST_ASSERT_TRUE(parseForecast(kBerlinDetails, strlen(kBerlinDetails), now, forecast));
+  TEST_ASSERT_TRUE(buildDetails(now));
+  TEST_ASSERT_EQUAL_STRING("Today, Fri 25 December", details.heading);
+  TEST_ASSERT_EQUAL_STRING("Updated 21:05", details.updated);
+  TEST_ASSERT_EQUAL_INT8(21, details.currentHour);
+  TEST_ASSERT_EQUAL_INT16(67, details.temperatures[0]);
+  TEST_ASSERT_EQUAL_INT16(68, details.temperatures[23]);
+  TEST_ASSERT_EQUAL_STRING("Temperature 6° to 7°, dots = feels like 3° to 5°",
+                           details.temperatureLine);
+  TEST_ASSERT_TRUE(details.hasHumidity);
+  TEST_ASSERT_EQUAL_STRING("Humidity 80% to 96%", details.humidityLine);
+  TEST_ASSERT_TRUE(details.hasRain);
+  TEST_ASSERT_EQUAL_STRING("Rain or snow 0 mm", details.rainLine);
+  const char* const expected[][2] = {
+      {"Humidity", "88%"},      {"Pressure", "1028 hPa"}, {"Trend", "rising"}, {"Wind", "8 km/h"},
+      {"Max gust", "21 km/h"}, {"Max UV", "0.7"},        {"Sunrise", "08:16"}, {"Sunset", "15:56"}};
+  for (int i = 0; i < DetailsView::kRows; ++i) {
+    TEST_ASSERT_EQUAL_STRING(expected[i][0], details.rows[i].label);
+    TEST_ASSERT_EQUAL_STRING(expected[i][1], details.rows[i].value);
+  }
+}
+
+static void test_details_without_optional_values() {
+  const uint32_t now = zone.toUtc(2026, 12, 25, 11 * 60 + 16);
+  TEST_ASSERT_TRUE(parseForecast(kBerlinForecast, strlen(kBerlinForecast), now, forecast));
+  TEST_ASSERT_TRUE(buildDetails(now));
+  TEST_ASSERT_FALSE(details.hasHumidity);
+  TEST_ASSERT_FALSE(details.hasRain);
+  TEST_ASSERT_EQUAL_STRING("Humidity unknown", details.humidityLine);
+  TEST_ASSERT_EQUAL_STRING("Rain unknown", details.rainLine);
+  for (int i : {0, 1, 2, 4, 5, 6, 7}) TEST_ASSERT_EQUAL_STRING("-", details.rows[i].value);
+  TEST_ASSERT_EQUAL_STRING("6 km/h", details.rows[3].value);
+}
+
+static void test_details_rain_and_trend() {
+  for (int i = 0; i < 144; ++i) forecast.hours[i].pressure = 10200 - i * 4;
+  forecast.hours[7].rain = 11;
+  forecast.hours[23].rain = 6;
+  forecast.hours[24].rain = 90;  // tomorrow
+  TEST_ASSERT_TRUE(buildDetails(at(12)));
+  TEST_ASSERT_EQUAL_STRING("Rain or snow 1.7 mm, most at 07:00", details.rainLine);
+  TEST_ASSERT_EQUAL_STRING("falling", details.rows[2].value);
+  for (int i = 0; i < 144; ++i) forecast.hours[i].pressure = 10200 - i * 3;
+  TEST_ASSERT_TRUE(buildDetails(at(12)));
+  TEST_ASSERT_EQUAL_STRING("steady", details.rows[2].value);
+}
+
+static void test_details_stay_on_today_in_the_evening() {
+  TEST_ASSERT_TRUE(buildDetails(at(23, 59)));
+  TEST_ASSERT_EQUAL_STRING("Today, Fri 9 October", details.heading);
+  TEST_ASSERT_EQUAL_INT16(230, details.temperatures[23]);
+  TEST_ASSERT_TRUE(buildDetails(at(24), true));
+  TEST_ASSERT_EQUAL_STRING("Today, Sat 10 October", details.heading);
+  TEST_ASSERT_TRUE(details.offline);
+  TEST_ASSERT_EQUAL_STRING("Offline, data from Fri 07:00", details.updated);
+}
+
+static void test_details_need_data_for_the_whole_day() {
+  TEST_ASSERT_TRUE(buildDetails(at(5 * 24)));
+  TEST_ASSERT_FALSE(buildDetails(at(6 * 24)));
+  forecast.fetchedAt = 0;
+  TEST_ASSERT_FALSE(buildDetails(at(7)));
+}
+
+static void test_details_on_changeover_days() {
+  const uint32_t autumn = zone.toUtc(2026, 10, 25, 0);
+  makeForecast(autumn, autumn + 8 * kHour);
+  for (int i = 0; i < 25; ++i) forecast.hours[i].rain = 1;
+  TEST_ASSERT_TRUE(buildDetails(autumn + 8 * kHour));
+  TEST_ASSERT_EQUAL_INT8(7, details.currentHour);
+  TEST_ASSERT_EQUAL_STRING("Rain or snow 2.5 mm, most at 02:00", details.rainLine);
+  const uint32_t spring = zone.toUtc(2026, 3, 29, 0);
+  makeForecast(spring, spring + 8 * kHour);
+  for (int i = 0; i < 24; ++i) forecast.hours[i].rain = 1;
+  TEST_ASSERT_TRUE(buildDetails(spring + 8 * kHour));
+  TEST_ASSERT_EQUAL_INT8(9, details.currentHour);
+  TEST_ASSERT_EQUAL_INT8('2', details.rainLine[13]);  // 23 hours
+  TEST_ASSERT_EQUAL_INT8('3', details.rainLine[15]);
+  // Fetched after the change, the data starts at 01:00
+  makeForecast(autumn + kHour, autumn + 9 * kHour);
+  TEST_ASSERT_TRUE(buildDetails(autumn + 9 * kHour));
+}
+
 // --- With a real response ---
 
 static void test_recorded_berlin_response() {
@@ -796,6 +890,12 @@ int main() {
   RUN_TEST(test_changeover_in_autumn_tomorrow_on_the_evening_before);
   RUN_TEST(test_changeover_in_autumn_with_data_from_the_same_day);
   RUN_TEST(test_changeover_in_spring_with_data_from_before);
+  RUN_TEST(test_details_of_the_recorded_berlin_response);
+  RUN_TEST(test_details_without_optional_values);
+  RUN_TEST(test_details_rain_and_trend);
+  RUN_TEST(test_details_stay_on_today_in_the_evening);
+  RUN_TEST(test_details_need_data_for_the_whole_day);
+  RUN_TEST(test_details_on_changeover_days);
   RUN_TEST(test_recorded_berlin_response);
   RUN_TEST(test_rain_line_from_an_api_response_names_the_hour_the_rain_starts);
   return UNITY_END();

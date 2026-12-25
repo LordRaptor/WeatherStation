@@ -45,15 +45,22 @@ struct CurrentWeather {
   bool isDay;
 };
 
-// Describes the hour that starts at firstHour + index * 3600. Rain probability and weather code
-// cover that hour (the API reports them at its end), temperatures and wind are the values at its
-// start.
+// The values for the details screen are optional.
+constexpr uint8_t kUnknown8 = UINT8_MAX;
+constexpr uint16_t kUnknown16 = UINT16_MAX;
+
+// Describes the hour that starts at firstHour + index * 3600. Rain, gusts and weather code cover
+// that hour (the API reports them at its end), the other values are those at its start.
 struct HourForecast {
   int16_t temperature;
   int16_t feelsLike;
   uint8_t rainProbability;  // percent
   uint8_t weatherCode;
   uint8_t wind;
+  uint8_t humidity;   // percent, or kUnknown8
+  uint8_t gust;       // km/h, or kUnknown8
+  uint16_t rain;      // or melted snow, tenths of a millimetre, or kUnknown16
+  uint16_t pressure;  // at sea level, tenths of a hectopascal, or kUnknown16
 };
 
 struct DayForecast {
@@ -63,6 +70,9 @@ struct DayForecast {
   int16_t high;
   int16_t low;
   uint8_t weatherCode;
+  uint8_t uvIndex;  // maximum in tenths, or kUnknown8
+  uint32_t sunrise;  // 0 = unknown or none
+  uint32_t sunset;
 };
 
 struct Forecast {

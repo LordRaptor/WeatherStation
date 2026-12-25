@@ -111,6 +111,27 @@ void writeRainLine(const Forecast& forecast, const TimeZone& zone, int first, in
   }
 }
 
+// "Updated 07:00". Returns true if the data is too old and the text says so instead.
+bool writeUpdated(const Forecast& forecast, const TimeZone& zone, uint32_t now,
+                  uint32_t nextUpdate, bool lastFetchFailed, char* out, size_t size) {
+  const uint32_t shownUntil = std::max(now, nextUpdate);
+  const bool offline = lastFetchFailed && shownUntil > forecast.fetchedAt + kMaxCurrentAge;
+  const CivilTime fetched = zone.toLocal(forecast.fetchedAt);
+  if (offline) {
+    snprintf(out, size, "Offline, data from %s %02u:%02u", kWeekdays[fetched.weekday],
+             static_cast<unsigned>(fetched.hour), static_cast<unsigned>(fetched.minute));
+  } else {
+    snprintf(out, size, "Updated %02u:%02u", static_cast<unsigned>(fetched.hour),
+             static_cast<unsigned>(fetched.minute));
+  }
+  return offline;
+}
+
+// The clock can be slightly behind the time of the fetch after a sync
+bool isCurrentStale(const Forecast& forecast, uint32_t now) {
+  return now > forecast.fetchedAt && now - forecast.fetchedAt > kMaxCurrentAge;
+}
+
 PartOfDay summarize(const HourForecast* const* hours, int count) {
   PartOfDay part{Icon::Clear, 0, 0, false};
   int32_t sum = 0;
@@ -207,10 +228,7 @@ bool buildWeatherView(const Forecast& forecast, const Config& config, const Time
              static_cast<unsigned>(shown.day), kMonths[shown.month - 1]);
   }
 
-  // The clock can be slightly behind the time of the fetch after a sync
-  const uint32_t age = now > forecast.fetchedAt ? now - forecast.fetchedAt : 0;
-  const bool isStale = age > kMaxCurrentAge;
-  if (isStale) {
+  if (isCurrentStale(forecast, now)) {
     const HourForecast& hour = forecast.hours[currentHour];
     const bool isDay = today.hour >= kDaylightFirstHour && today.hour < kDaylightEndHour;
     view.icon = iconFor(hour.weatherCode, isDay);
@@ -224,17 +242,8 @@ bool buildWeatherView(const Forecast& forecast, const Config& config, const Time
     view.wind = forecast.current.wind;
   }
 
-  const uint32_t shownUntil = std::max(now, nextUpdate);
-  view.offline = lastFetchFailed && shownUntil > forecast.fetchedAt + kMaxCurrentAge;
-  const CivilTime fetched = zone.toLocal(forecast.fetchedAt);
-  if (view.offline) {
-    snprintf(view.updated, sizeof(view.updated), "Offline, data from %s %02u:%02u",
-             kWeekdays[fetched.weekday], static_cast<unsigned>(fetched.hour),
-             static_cast<unsigned>(fetched.minute));
-  } else {
-    snprintf(view.updated, sizeof(view.updated), "Updated %02u:%02u",
-             static_cast<unsigned>(fetched.hour), static_cast<unsigned>(fetched.minute));
-  }
+  view.offline = writeUpdated(forecast, zone, now, nextUpdate, lastFetchFailed, view.updated,
+                              sizeof(view.updated));
 
   const int lastRainHour = findHour(forecast, utcOfShownDay(kLastRainHour));
   if (view.tomorrow) {
@@ -285,6 +294,121 @@ bool buildWeatherView(const Forecast& forecast, const Config& config, const Time
     column.low = toDegrees(day.low);
   }
 
+  out = view;
+  return true;
+}
+
+bool buildDetailsView(const Forecast& forecast, const TimeZone& zone, uint32_t now,
+                      uint32_t nextUpdate, bool lastFetchFailed, DetailsView& out) {
+  if (forecast.fetchedAt == 0) return false;
+  const int current = findHour(forecast, now);
+  const CivilTime today = zone.toLocal(now);
+  const auto utcOf = [&](int hour) {
+    return zone.toUtc(today.year, today.month, today.day, hour * 60);
+  };
+  const int day = findDay(forecast, zone, today);
+  if (current < 0 || day < 0 || findHour(forecast, utcOf(DetailsView::kHours - 1)) < 0) {
+    return false;
+  }
+
+  DetailsView view{};
+  snprintf(view.heading, sizeof(view.heading), "Today, %s %u %s", kWeekdays[today.weekday],
+           static_cast<unsigned>(today.day), kMonths[today.month - 1]);
+  view.offline = writeUpdated(forecast, zone, now, nextUpdate, lastFetchFailed, view.updated,
+                              sizeof(view.updated));
+  view.currentHour = static_cast<int8_t>(today.hour);
+
+  view.hasHumidity = view.hasRain = true;
+  uint32_t totalRain = 0;
+  int gust = -1;
+  for (int i = 0; i < DetailsView::kHours; ++i) {
+    // After a daylight saving change the forecast can start after midnight
+    const int index = std::max(findHour(forecast, utcOf(i)), 0);
+    const HourForecast& hour = forecast.hours[index];
+    view.temperatures[i] = hour.temperature;
+    view.feelsLike[i] = hour.feelsLike;
+    view.humidity[i] = hour.humidity;
+    view.hasHumidity = view.hasHumidity && hour.humidity != kUnknown8;
+    // The hour that is repeated in autumn is one bar with the rain of both
+    const uint32_t end = i + 1 < DetailsView::kHours
+                             ? utcOf(i + 1)
+                             : zone.toUtc(today.year, today.month, today.day + 1, 0);
+    for (uint32_t utc = utcOf(i); utc < end; utc += kSecondsPerHour) {
+      const int part = findHour(forecast, utc);
+      if (part < 0) continue;
+      if (forecast.hours[part].rain == kUnknown16) {
+        view.hasRain = false;
+      } else {
+        view.rain[i] += forecast.hours[part].rain;
+      }
+      if (forecast.hours[part].gust != kUnknown8) {
+        gust = std::max<int>(gust, forecast.hours[part].gust);
+      }
+    }
+    totalRain += view.rain[i];
+  }
+
+  const auto temperatures =
+      std::minmax_element(view.temperatures, view.temperatures + DetailsView::kHours);
+  const auto feels = std::minmax_element(view.feelsLike, view.feelsLike + DetailsView::kHours);
+  snprintf(view.temperatureLine, sizeof(view.temperatureLine),
+           "Temperature %d° to %d°, dots = feels like %d° to %d°", toDegrees(*temperatures.first),
+           toDegrees(*temperatures.second), toDegrees(*feels.first), toDegrees(*feels.second));
+  if (view.hasHumidity) {
+    const auto range = std::minmax_element(view.humidity, view.humidity + DetailsView::kHours);
+    snprintf(view.humidityLine, sizeof(view.humidityLine), "Humidity %u%% to %u%%", *range.first,
+             *range.second);
+  } else {
+    snprintf(view.humidityLine, sizeof(view.humidityLine), "Humidity unknown");
+  }
+  const uint16_t* wettest = std::max_element(view.rain, view.rain + DetailsView::kHours);
+  if (!view.hasRain) {
+    snprintf(view.rainLine, sizeof(view.rainLine), "Rain unknown");
+  } else if (totalRain == 0) {
+    snprintf(view.rainLine, sizeof(view.rainLine), "Rain or snow 0 mm");
+  } else {
+    snprintf(view.rainLine, sizeof(view.rainLine), "Rain or snow %u.%u mm, most at %02d:00",
+             static_cast<unsigned>(totalRain / 10), static_cast<unsigned>(totalRain % 10),
+             static_cast<int>(wettest - view.rain));
+  }
+
+  int row = 0;
+  const auto next = [&](const char* label) -> char* {
+    view.rows[row].label = label;
+    char* value = view.rows[row++].value;
+    snprintf(value, sizeof(view.rows[0].value), "-");
+    return value;
+  };
+  constexpr size_t kSize = sizeof(view.rows[0].value);
+  const HourForecast& hour = forecast.hours[current];
+  char* value = next("Humidity");
+  if (hour.humidity != kUnknown8) snprintf(value, kSize, "%u%%", hour.humidity);
+  value = next("Pressure");
+  if (hour.pressure != kUnknown16) snprintf(value, kSize, "%u hPa", (hour.pressure + 5) / 10);
+  value = next("Trend");
+  const uint16_t before = forecast.hours[std::max(current - 3, 0)].pressure;
+  if (hour.pressure != kUnknown16 && before != kUnknown16) {
+    const int change = hour.pressure - before;
+    snprintf(value, kSize, "%s", change >= 10 ? "rising" : change <= -10 ? "falling" : "steady");
+  }
+  value = next("Wind");
+  snprintf(value, kSize, "%u km/h",
+           isCurrentStale(forecast, now) ? hour.wind : forecast.current.wind);
+  value = next("Max gust");
+  if (gust >= 0) snprintf(value, kSize, "%d km/h", gust);
+  value = next("Max UV");
+  const DayForecast& shown = forecast.days[day];
+  if (shown.uvIndex != kUnknown8) {
+    snprintf(value, kSize, "%u.%u", shown.uvIndex / 10, shown.uvIndex % 10);
+  }
+  const auto writeTime = [&](char* text, uint32_t utc) {
+    if (utc == 0) return;
+    const CivilTime time = zone.toLocal(utc);
+    snprintf(text, kSize, "%02u:%02u", static_cast<unsigned>(time.hour),
+             static_cast<unsigned>(time.minute));
+  };
+  writeTime(next("Sunrise"), shown.sunrise);
+  writeTime(next("Sunset"), shown.sunset);
   out = view;
   return true;
 }

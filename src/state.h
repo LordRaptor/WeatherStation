@@ -5,7 +5,7 @@
 #include "core/open_meteo.h"
 #include "core/types.h"
 
-enum class Screen : uint8_t { DayCurve, DayParts };
+enum class Screen : uint8_t { DayCurve, DayParts, Details };
 
 // Outcome of the last update
 enum class Failure : uint8_t {

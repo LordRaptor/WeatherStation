@@ -4,7 +4,7 @@ Weather display firmware for the [Elecrow CrowPanel ESP32 5.79" E-Paper HMI](htt
 (ESP32-S3-WROOM-1-N8R8, 792x272), built with PlatformIO. It fetches the forecast over Wi-Fi,
 draws it and goes back to deep sleep until the next update or button press.
 
-There are two weather views, shown here with sample data. Units are metric.
+There are three weather views, shown here with sample data. Units are metric.
 
 **Day curve** (default): the weather now, temperature and chance of rain from 07:00 to 22:00, and
 the next four days. The high and low on the left cover the same hours; those of the next days cover
@@ -17,6 +17,12 @@ at 3° or below because roads may be icy.
 (11-14), afternoon (14-18) and evening (18-22).
 
 ![Parts of the day view](docs/images/b-today.png)
+
+**Details**: today from midnight to midnight, also in the evening. Temperature, feels-like, humidity
+and the amount of rain or melted snow for every hour, plus air pressure, wind, UV index, sunrise and
+sunset. Hours gone by are estimates for the location, not measurements.
+
+![Details view](docs/images/details.png)
 
 ## Setup
 
@@ -87,7 +93,7 @@ Other zones are in the [posix_tz_db list](https://github.com/nayarsystems/posix_
 
 | Button | Action |
 | --- | --- |
-| Rotary up / down | Switch between the two views, or leave the status screen |
+| Rotary up / down | Step through the three views, or leave the status screen |
 | Rotary press | Read the card, update now and redraw |
 | Menu | Status screen: network, place, last and next update, clock sync, last error, version |
 | Exit | Day curve |
