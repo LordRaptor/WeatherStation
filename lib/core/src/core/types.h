@@ -45,6 +45,9 @@ struct CurrentWeather {
   bool isDay;
 };
 
+// Describes the hour that starts at firstHour + index * 3600. Rain probability and weather code
+// cover that hour (the API reports them at its end), temperatures and wind are the values at its
+// start.
 struct HourForecast {
   int16_t temperature;
   int16_t feelsLike;
@@ -54,7 +57,9 @@ struct HourForecast {
 };
 
 struct DayForecast {
-  uint32_t start;  // local midnight
+  // Local midnight by the UTC offset at the time of the request. After a daylight saving change it
+  // is an hour off, so take the date from start + 12 h.
+  uint32_t start;
   int16_t high;
   int16_t low;
   uint8_t weatherCode;

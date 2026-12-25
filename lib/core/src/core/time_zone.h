@@ -31,6 +31,9 @@ class TimeZone {
     int32_t secondOfDay = 7200;
   };
 
+  static bool parseRule(const char*& p, Rule& out);
+  static int64_t changeover(const Rule& rule, int year);
+
   int32_t standardOffset_ = 0;
   int32_t daylightOffset_ = 0;
   bool hasDaylight_ = false;
