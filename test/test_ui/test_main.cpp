@@ -1,0 +1,548 @@
+#include <unity.h>
+
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <initializer_list>
+#include <string>
+#include <vector>
+
+#include "ui/canvas.h"
+#include "ui/fonts.h"
+#include "ui/icons.h"
+#include "ui/logo.h"
+#include "ui/screens.h"
+
+namespace {
+
+constexpr int kEdge = 4;  // blank pixels on every side
+
+Canvas canvas;
+std::vector<Box> boxes;
+
+void recordBox(void*, const Box& box) { boxes.push_back(box); }
+
+template <size_t N>
+void set(char (&out)[N], const char* text) {
+  TEST_ASSERT_LESS_THAN_MESSAGE(N, strlen(text), text);
+  strcpy(out, text);
+}
+
+void savePreview(const std::string& name) {
+  std::filesystem::create_directories(".pio/previews");
+  FILE* file = fopen((".pio/previews/" + name + ".pbm").c_str(), "wb");
+  TEST_ASSERT_NOT_NULL(file);
+  fprintf(file, "P4\n%d %d\n", Canvas::kWidth, Canvas::kHeight);
+  for (int i = 0; i < Canvas::kStride * Canvas::kHeight; ++i) {
+    fputc(~canvas.data()[i] & 0xFF, file);  // PBM: 1 = black
+  }
+  fclose(file);
+}
+
+int blackPixels(const Box& box) {
+  int count = 0;
+  for (int y = box.top; y < box.bottom; ++y) {
+    for (int x = box.left; x < box.right; ++x) count += canvas.isBlack(x, y);
+  }
+  return count;
+}
+
+// A frame of blank pixels around every text and icon proves that nothing touches it, be it
+// another text, a line, a bar or the curve.
+void checkLayout(const std::string& name) {
+  TEST_ASSERT_FALSE_MESSAGE(canvas.clipped(), name.c_str());
+  const int w = Canvas::kWidth;
+  const int h = Canvas::kHeight;
+  const int edges = blackPixels({0, 0, w, kEdge}) + blackPixels({0, h - kEdge, w, h}) +
+                    blackPixels({0, 0, kEdge, h}) + blackPixels({w - kEdge, 0, w, h});
+  TEST_ASSERT_EQUAL_MESSAGE(0, edges, (name + ": ink at the edge").c_str());
+  TEST_ASSERT_FALSE(boxes.empty());
+  for (size_t i = 0; i < boxes.size(); ++i) {
+    const Box& a = boxes[i];
+    char where[160];
+    snprintf(where, sizeof(where), "%s: something touches the box %d,%d-%d,%d", name.c_str(),
+             a.left, a.top, a.right, a.bottom);
+    const Box outer = {a.left - 2, a.top - 2, a.right + 2, a.bottom + 2};
+    TEST_ASSERT_EQUAL_MESSAGE(blackPixels(a), blackPixels(outer), where);
+    for (size_t j = 0; j < i; ++j) {
+      const Box& b = boxes[j];
+      const bool apart = a.right <= b.left || b.right <= a.left || a.bottom <= b.top ||
+                         b.bottom <= a.top;
+      TEST_ASSERT_TRUE_MESSAGE(apart, where);
+    }
+  }
+}
+
+template <typename View>
+void check(const std::string& name, void (*draw)(Canvas&, const View&), const View& view) {
+  boxes.clear();
+  draw(canvas, view);
+  savePreview(name);
+  checkLayout(name);
+}
+
+void checkBoth(const std::string& name, const WeatherView& view) {
+  check("a-" + name, drawDayCurve, view);
+  check("b-" + name, drawDayParts, view);
+}
+
+void setHours(WeatherView& view, const int (&temperatures)[kChartHours],
+              const int (&rain)[kChartHours]) {
+  for (int i = 0; i < kChartHours; ++i) {
+    view.hourTemperatures[i] = temperatures[i];
+    view.hourRain[i] = rain[i];
+  }
+}
+
+WeatherView todayView() {
+  WeatherView view = {};
+  set(view.date, "Fri 9 October");
+  view.icon = Icon::PartlyCloudy;
+  view.temperature = 4;
+  view.feelsLike = 1;
+  view.wind = 18;
+  view.high = 12;
+  view.low = 3;
+  set(view.rainLine, "Rain from 15:00");
+  set(view.updated, "Updated 07:00");
+  setHours(view, {4, 5, 6, 8, 10, 11, 12, 12, 11, 9, 8, 8, 7, 7, 6, 6},
+           {5, 5, 5, 10, 10, 15, 20, 40, 80, 85, 80, 70, 50, 30, 20, 10});
+  view.currentHourIndex = 0;
+  view.parts[0] = {Icon::PartlyCloudy, 6, 10, true};
+  view.parts[1] = {Icon::PartlyCloudy, 12, 20, false};
+  view.parts[2] = {Icon::Rain, 9, 85, false};
+  view.parts[3] = {Icon::Drizzle, 7, 50, false};
+  view.days[0] = {"Sat", Icon::Rain, 11, 6};
+  view.days[1] = {"Sun", Icon::PartlyCloudy, 13, 5};
+  view.days[2] = {"Mon", Icon::Clear, 15, 4};
+  view.days[3] = {"Tue", Icon::Overcast, 12, 7};
+  view.dayCount = 4;
+  return view;
+}
+
+WeatherView tomorrowView() {
+  WeatherView view = todayView();
+  view.tomorrow = true;
+  set(view.heading, "Tomorrow, Sat 10 October");
+  view.icon = Icon::PartlyCloudyNight;
+  view.temperature = 7;
+  view.feelsLike = 5;
+  view.high = 11;
+  view.low = 6;
+  set(view.rainLine, "Rain until 11:00");
+  set(view.updated, "Updated 20:00");
+  setHours(view, {6, 6, 7, 7, 8, 9, 10, 10, 11, 11, 10, 9, 8, 8, 7, 7},
+           {90, 85, 75, 60, 40, 30, 20, 10, 5, 5, 0, 0, 0, 0, 5, 5});
+  view.currentHourIndex = -1;
+  view.parts[0] = {Icon::Rain, 7, 90, false};
+  view.parts[1] = {Icon::Overcast, 9, 40, false};
+  view.parts[2] = {Icon::PartlyCloudy, 11, 10, false};
+  view.parts[3] = {Icon::Clear, 8, 5, false};
+  view.days[0] = {"Sun", Icon::PartlyCloudy, 13, 5};
+  view.days[1] = {"Mon", Icon::Clear, 15, 4};
+  view.days[2] = {"Tue", Icon::Overcast, 12, 7};
+  view.days[3] = {"Wed", Icon::Thunder, 16, 9};
+  return view;
+}
+
+WeatherView coldView() {
+  WeatherView view = todayView();
+  set(view.date, "Wed 30 December");
+  view.icon = Icon::Snow;
+  view.temperature = -12;
+  view.feelsLike = -20;
+  view.wind = 104;
+  view.high = -12;
+  view.low = -18;
+  set(view.rainLine, "Snow from 15:00");
+  setHours(view, {-18, -18, -17, -16, -15, -14, -13, -12, -12, -13, -14, -15, -16, -16, -17, -18},
+           {5, 5, 10, 10, 20, 30, 40, 45, 70, 80, 90, 90, 70, 60, 50, 40});
+  view.currentHourIndex = 7;
+  view.parts[0] = {Icon::Fog, -16, 20, false};
+  view.parts[1] = {Icon::Overcast, -13, 45, false};
+  view.parts[2] = {Icon::Snow, -12, 90, true};
+  view.parts[3] = {Icon::Snow, -17, 100, false};
+  const char* labels[] = {"Wed", "Mon", "Wed", "Sun"};
+  for (int i = 0; i < 4; ++i) {
+    view.days[i] = {"", i % 2 ? Icon::Fog : Icon::Snow, -12, -18};
+    set(view.days[i].label, labels[i]);
+  }
+  return view;
+}
+
+StatusView statusView() {
+  StatusView view = {};
+  set(view.network, "Home");
+  set(view.place, "München, Germany");
+  set(view.lastUpdate, "Fri 9 October 07:00");
+  set(view.lastNtpSync, "Fri 9 October 07:00");
+  set(view.nextUpdate, "Fri 9 October 08:00");
+  set(view.version, "1.2.0");
+  return view;
+}
+
+}  // namespace
+
+void setUp() {
+  canvas.clear();
+  canvas.setBoxListener(recordBox, nullptr);
+  boxes.clear();
+}
+void tearDown() {}
+
+void test_canvas_format() {
+  for (int i = 0; i < Canvas::kStride * Canvas::kHeight; ++i) {
+    TEST_ASSERT_EQUAL_HEX8(0xFF, canvas.data()[i]);
+  }
+  canvas.setPixel(0, 0, true);
+  canvas.setPixel(791, 271, true);
+  canvas.setPixel(9, 1, true);
+  TEST_ASSERT_EQUAL_HEX8(0x7F, canvas.data()[0]);
+  TEST_ASSERT_EQUAL_HEX8(0xFE, canvas.data()[99 * 272 - 1]);
+  TEST_ASSERT_EQUAL_HEX8(0xBF, canvas.data()[100]);
+  TEST_ASSERT_FALSE(canvas.clipped());
+  canvas.setPixel(792, 0, true);
+  canvas.setPixel(0, -1, true);
+  TEST_ASSERT_TRUE(canvas.clipped());
+}
+
+void test_utf8_decoding() {
+  const char* text = "a\xC2\xB0\xE2\x82\xAC\xF0\x9F\x98\x80";
+  TEST_ASSERT_EQUAL_HEX32('a', nextCodePoint(text));
+  TEST_ASSERT_EQUAL_HEX32(0xB0, nextCodePoint(text));
+  TEST_ASSERT_EQUAL_HEX32(0x20AC, nextCodePoint(text));
+  TEST_ASSERT_EQUAL_HEX32(0x1F600, nextCodePoint(text));
+  TEST_ASSERT_EQUAL_HEX32(0, nextCodePoint(text));
+  TEST_ASSERT_EQUAL_HEX32(0, nextCodePoint(text));
+}
+
+void test_invalid_utf8_gives_replacements_and_terminates() {
+  for (const char* invalid : {"\xFF", "\xC3", "\x80", "\xE2\x82", "\xC0\x80"}) {
+    const char* text = invalid;
+    TEST_ASSERT_EQUAL_HEX32(0xFFFD, nextCodePoint(text));
+    while (nextCodePoint(text) != 0) {
+    }
+    TEST_ASSERT_EQUAL_PTR(invalid + strlen(invalid), text);
+  }
+}
+
+void test_fonts_contain_needed_characters() {
+  const Font* textFonts[] = {&fonts::kRegular23, &fonts::kBold16, &fonts::kBold18,
+                             &fonts::kBold20,    &fonts::kBold22, &fonts::kBold26};
+  for (const Font* font : textFonts) {
+    const Glyph* replacement = font->find(0xFFFD);
+    TEST_ASSERT_NOT_NULL(replacement);
+    for (uint32_t code : {0x20, 0x7E, 0xB0, 0xDF, 0xFC, 0xFF}) {
+      TEST_ASSERT_NOT_NULL(font->find(code));
+      TEST_ASSERT_TRUE(font->find(code) != replacement);
+    }
+    TEST_ASSERT_TRUE(font->find(0x4E2D) == replacement);
+  }
+  for (const Font* font : {&fonts::kBold44, &fonts::kBold72, &fonts::kBold90}) {
+    const char* text = "-0123456789°";
+    while (const uint32_t code = nextCodePoint(text)) TEST_ASSERT_NOT_NULL(font->find(code));
+    TEST_ASSERT_NULL(font->find('A'));
+  }
+}
+
+void test_icons() {
+  const Icon icons[] = {Icon::Clear, Icon::PartlyCloudy, Icon::ClearNight, Icon::PartlyCloudyNight,
+                        Icon::Overcast, Icon::Fog, Icon::Drizzle, Icon::Rain, Icon::Snow,
+                        Icon::Thunder};
+  int top = 8;
+  for (int size : {46, 48, 64, 84}) {
+    int x = 8;
+    for (Icon icon : icons) {
+      drawIcon(canvas, icon, x, top, size);
+      x += 78 > size + 4 ? 78 : size + 4;
+      if (x + size > Canvas::kWidth - 8) break;
+    }
+    top += size + 4;
+  }
+  savePreview("icons");
+  // An icon must not draw outside its square. The boxes are the full squares here.
+  int inside = 0;
+  for (const Box& box : boxes) inside += blackPixels(box);
+  TEST_ASSERT_EQUAL(inside, blackPixels({0, 0, Canvas::kWidth, Canvas::kHeight}));
+  TEST_ASSERT_FALSE(canvas.clipped());
+}
+
+void test_today() { checkBoth("today", todayView()); }
+
+void test_today_at_every_hour() {
+  WeatherView view = todayView();
+  for (int i = 0; i < kChartHours; ++i) {
+    view.currentHourIndex = i;
+    boxes.clear();
+    drawDayCurve(canvas, view);
+    checkLayout("a-hour-sweep, hour " + std::to_string(i));
+  }
+}
+
+// Labels must find a free place next to curves of any shape.
+void test_random_days() {
+  uint32_t state = 1;
+  const auto random = [&](int from, int to) {
+    state = state * 1664525 + 1013904223;
+    return from + static_cast<int>((state >> 8) % (to - from + 1));
+  };
+  for (int run = 0; run < 400; ++run) {
+    WeatherView view = run % 2 ? tomorrowView() : todayView();
+    const int maxStep = random(0, 6);
+    int temperature = random(-15, 35);
+    for (int i = 0; i < kChartHours; ++i) {
+      view.hourTemperatures[i] = temperature;
+      view.hourRain[i] = random(0, 100);
+      temperature += random(-maxStep, maxStep);
+    }
+    view.currentHourIndex = view.tomorrow ? -1 : random(-1, kChartHours - 1);
+    view.temperature = random(-29, 45);
+    view.feelsLike = random(-39, 50);
+    view.high = random(-9, 45);
+    view.low = random(-29, view.high);
+    for (DayColumn& day : view.days) {
+      day.icon = static_cast<Icon>(random(0, 9));
+      day.high = random(-19, 45);
+      day.low = random(-29, 30);
+    }
+    for (PartOfDay& part : view.parts) {
+      part = {static_cast<Icon>(random(0, 9)), static_cast<int16_t>(random(-29, 45)),
+              static_cast<uint8_t>(random(0, 100)), false};
+    }
+    if (!view.tomorrow) view.parts[random(0, 3)].isCurrent = true;
+    boxes.clear();
+    drawDayCurve(canvas, view);
+    // Everything except the point labels adds up to 27 boxes today and 28 for tomorrow. At
+    // least the maximum must have its label.
+    TEST_ASSERT_GREATER_THAN(view.tomorrow ? 28 : 27, boxes.size());
+    checkLayout("a-random " + std::to_string(run));
+    boxes.clear();
+    drawDayParts(canvas, view);
+    checkLayout("b-random " + std::to_string(run));
+  }
+}
+
+void test_afternoon() {
+  WeatherView view = todayView();
+  view.icon = Icon::Rain;
+  view.temperature = 11;
+  view.feelsLike = 9;
+  view.currentHourIndex = 8;
+  set(view.rainLine, "Rain until 20:00");
+  set(view.updated, "Updated 15:00");
+  view.parts[0].isCurrent = false;
+  view.parts[2].isCurrent = true;
+  checkBoth("afternoon", view);
+}
+
+void test_tomorrow() { checkBoth("tomorrow", tomorrowView()); }
+
+void test_offline() {
+  WeatherView view = todayView();
+  view.offline = true;
+  set(view.updated, "Offline, data from Wed 07:00");
+  checkBoth("offline", view);
+}
+
+void test_extreme_cold() { checkBoth("cold", coldView()); }
+
+void test_extreme_cold_tomorrow() {
+  WeatherView view = coldView();
+  view.tomorrow = true;
+  view.currentHourIndex = -1;
+  view.parts[2].isCurrent = false;
+  view.offline = true;
+  set(view.heading, "Tomorrow, Wed 30 September");  // the longest one
+  set(view.date, "Wed 30 September");
+  set(view.rainLine, "No rain expected");
+  set(view.updated, "Offline, data from Wed 20:00");
+  checkBoth("cold-tomorrow", view);
+}
+
+void test_heat() {
+  WeatherView view = todayView();
+  view.icon = Icon::Clear;
+  view.temperature = 38;
+  view.feelsLike = 41;
+  view.high = 38;
+  view.low = 24;
+  set(view.rainLine, "No rain expected");
+  setHours(view, {24, 25, 27, 30, 32, 34, 36, 37, 38, 38, 37, 35, 33, 30, 28, 27},
+           {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+  view.currentHourIndex = 9;
+  view.parts[0] = {Icon::Clear, 27, 0, false};
+  view.parts[1] = {Icon::Clear, 34, 0, false};
+  view.parts[2] = {Icon::Clear, 38, 0, true};
+  view.parts[3] = {Icon::Thunder, 32, 5, false};
+  for (int i = 0; i < 4; ++i) {
+    view.days[i].high = 38;
+    view.days[i].low = 24;
+  }
+  checkBoth("heat", view);
+}
+
+void test_full_rain_and_flat_temperature() {
+  WeatherView view = todayView();
+  view.icon = Icon::Drizzle;
+  set(view.rainLine, "Rain until 23:00");
+  setHours(view, {8, 8, 8, 9, 9, 9, 8, 8, 8, 8, 9, 9, 8, 8, 8, 8},
+           {100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100});
+  view.currentHourIndex = 4;
+  for (PartOfDay& part : view.parts) part = {Icon::Rain, 8, 100, false};
+  view.parts[0].isCurrent = true;
+  checkBoth("full-rain", view);
+}
+
+void test_night() {
+  WeatherView view = todayView();
+  view.icon = Icon::ClearNight;
+  view.temperature = -5;
+  view.feelsLike = -9;
+  view.high = 3;
+  view.low = -6;
+  set(view.updated, "Updated 23:00");
+  setHours(view, {-5, -6, -6, -4, -1, 1, 3, 3, 2, 0, -2, -3, -4, -4, -5, -5},
+           {0, 0, 0, 0, 0, 5, 5, 10, 10, 5, 0, 0, 0, 0, 0, 0});
+  set(view.rainLine, "No rain expected");
+  view.currentHourIndex = -1;
+  view.parts[0].isCurrent = false;
+  checkBoth("night", view);
+}
+
+void test_falling_temperature_and_missing_days() {
+  WeatherView view = todayView();
+  setHours(view, {21, 21, 20, 19, 12, 9, 8, 7, 6, 5, 4, 4, 5, 6, 8, 9},
+           {0, 0, 40, 90, 100, 100, 80, 60, 50, 40, 30, 20, 10, 0, 0, 0});
+  view.dayCount = 2;
+  checkBoth("falling", view);
+}
+
+// The logo is drawn unchanged, and its frame is blank up to the line above and the texts.
+void checkStatus(const std::string& name, const StatusView& view) {
+  check(name, drawStatus, view);
+  const Box* logo = nullptr;
+  for (const Box& box : boxes) {
+    if (box.right - box.left == kLogo.width && box.bottom - box.top == kLogo.height) logo = &box;
+  }
+  TEST_ASSERT_NOT_NULL(logo);
+  int logoPixels = 0;
+  const int stride = (kLogo.width + 7) / 8;
+  for (int y = 0; y < kLogo.height; ++y) {
+    for (int x = 0; x < kLogo.width; ++x) {
+      const bool black = kLogo.rows[y * stride + x / 8] & (0x80 >> (x % 8));
+      TEST_ASSERT_EQUAL(black, canvas.isBlack(logo->left + x, logo->top + y));
+      logoPixels += black;
+    }
+  }
+  const Box frame = {logo->left - 16, logo->top - 16, logo->right + 16, logo->bottom + 16};
+  TEST_ASSERT_EQUAL_MESSAGE(logoPixels, blackPixels(frame), (name + ": logo clearance").c_str());
+}
+
+void test_bitmap() {
+  const uint8_t rows[] = {0x80, 0x40, 0x01, 0x80};
+  const Bitmap bitmap = {10, 2, rows};
+  canvas.drawBitmap(bitmap, 100, 50);
+  TEST_ASSERT_TRUE(canvas.isBlack(100, 50));
+  TEST_ASSERT_TRUE(canvas.isBlack(109, 50));
+  TEST_ASSERT_TRUE(canvas.isBlack(107, 51));
+  TEST_ASSERT_TRUE(canvas.isBlack(108, 51));
+  TEST_ASSERT_EQUAL(4, blackPixels({0, 0, Canvas::kWidth, Canvas::kHeight}));
+}
+
+void test_status() { checkStatus("status", statusView()); }
+
+void test_status_typical_error() {
+  StatusView view = statusView();
+  set(view.lastError, "Fri 9 October 07:00: The weather server cannot be reached");
+  set(view.note, "SD card not readable, using the last known settings");
+  checkStatus("status-error", view);
+}
+
+void test_status_widest_texts() {
+  StatusView view = statusView();
+  const auto fill = [](char* out, size_t size, const char* unit) {
+    out[0] = '\0';
+    while (strlen(out) + strlen(unit) < size) strcat(out, unit);
+  };
+  fill(view.network, sizeof(view.network), "Ñg");
+  fill(view.place, sizeof(view.place), "Ñg");
+  // Accents above, descenders below: the tallest lines
+  checkStatus("status-accents", view);
+  fill(view.network, sizeof(view.network), "W");
+  fill(view.place, sizeof(view.place), "W");
+  fill(view.lastError, sizeof(view.lastError), "W");
+  fill(view.note, sizeof(view.note), "W");
+  checkStatus("status-widest", view);
+}
+
+void test_status_longest_texts() {
+  StatusView view = statusView();
+  set(view.network, "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW");
+  set(view.place, "Llanfairpwllgwyngyllgogerychwyrndrobwll, United Kingdom, Wales");
+  set(view.lastError,
+      "Could not reach the weather server through any of the 8 networks: connection timed out (-11)");
+  checkStatus("status-long-error", view);
+  set(view.note, "SD card not readable, using the last known configuration. WW");
+  set(view.version, "1.2.0-beta.12+debug.abcdef0");
+  checkStatus("status-long", view);
+  set(view.lastError, "");
+  checkStatus("status-long-note", view);
+}
+
+void test_status_special_characters() {
+  StatusView view = {};
+  set(view.network, "Caf\xC3\xA9 \xE4\xB8\xAD\xF0\x9F\x98\x80 \xFF");  // CJK, emoji, invalid
+  set(view.place, "Łódź, Poland");
+  set(view.version, "dev");
+  checkStatus("status-characters", view);
+}
+
+void test_message() {
+  MessageView view = {};
+  set(view.title, "No Wi-Fi connection");
+  set(view.detail, "None of the 2 configured networks could be reached. Check /config.json on the "
+                   "SD card.");
+  check("message", drawMessage, view);
+}
+
+void test_message_longest_texts() {
+  MessageView view = {};
+  set(view.title, "WWWWWWWWWWWWWW WWWWWWWWWWWWWWWW WWWWWWWWWWWWWWW");
+  set(view.detail,
+      "The time zone \"Europe/Berlin\" in /config.json is not a POSIX rule. Use for example "
+      "CET-1CEST,M3.5.0,M10.5.0/3 and see the README for a list of common values.");
+  check("message-long", drawMessage, view);
+  std::string wide(159, 'W');
+  set(view.detail, wide.c_str());
+  check("message-widest", drawMessage, view);
+}
+
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(test_canvas_format);
+  RUN_TEST(test_utf8_decoding);
+  RUN_TEST(test_invalid_utf8_gives_replacements_and_terminates);
+  RUN_TEST(test_fonts_contain_needed_characters);
+  RUN_TEST(test_icons);
+  RUN_TEST(test_today);
+  RUN_TEST(test_today_at_every_hour);
+  RUN_TEST(test_random_days);
+  RUN_TEST(test_afternoon);
+  RUN_TEST(test_tomorrow);
+  RUN_TEST(test_offline);
+  RUN_TEST(test_extreme_cold);
+  RUN_TEST(test_extreme_cold_tomorrow);
+  RUN_TEST(test_heat);
+  RUN_TEST(test_full_rain_and_flat_temperature);
+  RUN_TEST(test_night);
+  RUN_TEST(test_falling_temperature_and_missing_days);
+  RUN_TEST(test_bitmap);
+  RUN_TEST(test_status);
+  RUN_TEST(test_status_typical_error);
+  RUN_TEST(test_status_widest_texts);
+  RUN_TEST(test_status_longest_texts);
+  RUN_TEST(test_status_special_characters);
+  RUN_TEST(test_message);
+  RUN_TEST(test_message_longest_texts);
+  return UNITY_END();
+}

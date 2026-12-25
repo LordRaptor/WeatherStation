@@ -25,7 +25,8 @@ jobs:
           path: ~/.platformio
           key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
       - run: pip install "platformio==$PLATFORMIO_VERSION"
-      - run: pio run
+      - run: pio test -e native
+      - run: pio run -e crowpanel_579 -e crowpanel_579_debug
         env:
           FIRMWARE_VERSION: ${{ github.sha }}
       - uses: actions/upload-artifact@v7

@@ -7,4 +7,7 @@ __pycache__/
 
 # Local credentials
 .env
-include/secrets.h
+
+# SD card config with real credentials (template: config.example.json)
+config.json
+local/

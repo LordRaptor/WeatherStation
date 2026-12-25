@@ -1,0 +1,245 @@
+#include "core/views.h"
+
+#include <algorithm>
+#include <cstdio>
+
+namespace {
+
+constexpr uint32_t kSecondsPerHour = 3600;
+constexpr uint32_t kMaxCurrentAge = 2 * kSecondsPerHour;
+constexpr uint8_t kWetProbability = 50;
+constexpr int kLastRainHour = 22;
+
+// The hourly data does not say whether it is dark, so stale data uses fixed hours.
+constexpr int kDaylightFirstHour = 7;
+constexpr int kDaylightEndHour = 20;
+
+constexpr int kPartCount = 4;
+constexpr int kPartBounds[kPartCount + 1] = {6, 11, 14, 18, 22};  // end exclusive
+
+const char* const kWeekdays[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+const char* const kMonths[] = {"January",   "February", "March",    "April",
+                               "May",       "June",     "July",     "August",
+                               "September", "October",  "November", "December"};
+
+// Tenths to whole degrees, half away from zero. `count` averages a sum.
+int16_t toDegrees(int32_t tenths, int32_t count = 1) {
+  const int32_t divisor = 10 * count;
+  const int32_t half = tenths < 0 ? -divisor / 2 : divisor / 2;
+  return static_cast<int16_t>((tenths + half) / divisor);
+}
+
+// Icons are declared in order of severity, night versions last.
+Icon moreSevere(Icon a, Icon b) { return std::max(a, b); }
+
+// The API applies the UTC offset of the moment of the request to all days. After a daylight saving
+// change a day therefore starts an hour off local midnight, but its middle is always on the right
+// date.
+CivilTime dateOf(const TimeZone& zone, const DayForecast& day) {
+  return zone.toLocal(day.start + 12 * kSecondsPerHour);
+}
+
+int findDay(const Forecast& forecast, const TimeZone& zone, const CivilTime& date) {
+  for (int i = 0; i < forecast.dayCount; ++i) {
+    const CivilTime day = dateOf(zone, forecast.days[i]);
+    if (day.day == date.day && day.month == date.month && day.year == date.year) return i;
+  }
+  return -1;
+}
+
+// Index into the hours, -1 if not covered.
+int findHour(const Forecast& forecast, uint32_t utc) {
+  if (utc < forecast.firstHour) return -1;
+  const uint32_t index = (utc - forecast.firstHour) / kSecondsPerHour;
+  return index < forecast.hourCount ? static_cast<int>(index) : -1;
+}
+
+// Considers the hours from index `first` to index `last` inclusive.
+void writeRainLine(const Forecast& forecast, const TimeZone& zone, int first, int last,
+                   bool startsNow, WeatherView& view) {
+  const auto isWet = [&](int i) { return forecast.hours[i].rainProbability >= kWetProbability; };
+  const auto hourOf = [&](int i) {
+    return static_cast<unsigned>(zone.toLocal(forecast.firstHour + i * kSecondsPerHour).hour);
+  };
+
+  int wet = first;
+  while (wet <= last && !isWet(wet)) ++wet;
+  if (wet > last) {
+    snprintf(view.rainLine, sizeof(view.rainLine), "No rain expected");
+    return;
+  }
+
+  const char* kind = iconFor(forecast.hours[wet].weatherCode) == Icon::Snow ? "Snow" : "Rain";
+  if (!startsNow || wet > first) {
+    snprintf(view.rainLine, sizeof(view.rainLine), "%s from %02u:00", kind, hourOf(wet));
+    return;
+  }
+
+  int dry = first;
+  while (dry <= last && isWet(dry)) ++dry;
+  if (dry > last) {
+    snprintf(view.rainLine, sizeof(view.rainLine), "%s all day", kind);
+  } else {
+    snprintf(view.rainLine, sizeof(view.rainLine), "%s until %02u:00", kind, hourOf(dry));
+  }
+}
+
+PartOfDay summarize(const HourForecast* const* hours, int count) {
+  PartOfDay part{Icon::Clear, 0, 0, false};
+  int32_t sum = 0;
+  for (int i = 0; i < count; ++i) {
+    sum += hours[i]->temperature;
+    part.rainProbability = std::max(part.rainProbability, hours[i]->rainProbability);
+    part.icon = moreSevere(part.icon, iconFor(hours[i]->weatherCode));
+  }
+  part.temperature = toDegrees(sum, count);
+  return part;
+}
+
+}  // namespace
+
+Icon iconFor(uint8_t weatherCode, bool isDay) {
+  switch (weatherCode) {
+    case 0:
+    case 1:
+      return isDay ? Icon::Clear : Icon::ClearNight;
+    case 2:
+      return isDay ? Icon::PartlyCloudy : Icon::PartlyCloudyNight;
+    case 45:
+    case 48:
+      return Icon::Fog;
+    case 51:
+    case 53:
+    case 55:
+    case 56:
+    case 57:
+      return Icon::Drizzle;
+    case 61:
+    case 63:
+    case 65:
+    case 66:
+    case 67:
+    case 80:
+    case 81:
+    case 82:
+      return Icon::Rain;
+    case 71:
+    case 73:
+    case 75:
+    case 77:
+    case 85:
+    case 86:
+      return Icon::Snow;
+    case 95:
+    case 96:
+    case 99:
+      return Icon::Thunder;
+    default:
+      return Icon::Overcast;
+  }
+}
+
+bool buildWeatherView(const Forecast& forecast, const Config& config, const TimeZone& zone,
+                      uint32_t now, uint32_t nextUpdate, bool lastFetchFailed, WeatherView& out) {
+  if (forecast.fetchedAt == 0) return false;
+  const int currentHour = findHour(forecast, now);
+  if (currentHour < 0) return false;
+
+  WeatherView view{};
+  const CivilTime today = zone.toLocal(now);
+  view.tomorrow = today.hour * 60 + today.minute >= config.showTomorrowFrom;
+  const auto utcOfShownDay = [&](int hour) {
+    return zone.toUtc(today.year, today.month, today.day + (view.tomorrow ? 1 : 0), hour * 60);
+  };
+  const CivilTime shown = zone.toLocal(utcOfShownDay(12));
+  const int shownDay = findDay(forecast, zone, shown);
+  if (shownDay < 0) return false;
+
+  // Hours 06 to 22 of the shown day: the parts of the day, the chart and the rain line
+  constexpr int kFirstHour = kPartBounds[0];
+  constexpr int kHourCount = kLastRainHour - kFirstHour + 1;
+  static_assert(kFirstHour <= kChartFirstHour &&
+                    kChartFirstHour + kChartHours == kFirstHour + kHourCount,
+                "the chart must lie within these hours");
+  const HourForecast* hours[kHourCount];
+  for (int i = 0; i < kHourCount; ++i) {
+    const int index = findHour(forecast, utcOfShownDay(kFirstHour + i));
+    if (index < 0) return false;
+    hours[i] = &forecast.hours[index];
+  }
+
+  snprintf(view.date, sizeof(view.date), "%s %u %s", kWeekdays[today.weekday],
+           static_cast<unsigned>(today.day), kMonths[today.month - 1]);
+  if (view.tomorrow) {
+    snprintf(view.heading, sizeof(view.heading), "Tomorrow, %s %u %s", kWeekdays[shown.weekday],
+             static_cast<unsigned>(shown.day), kMonths[shown.month - 1]);
+  }
+
+  // The clock can be slightly behind the time of the fetch after a sync
+  const uint32_t age = now > forecast.fetchedAt ? now - forecast.fetchedAt : 0;
+  const bool isStale = age > kMaxCurrentAge;
+  if (isStale) {
+    const HourForecast& hour = forecast.hours[currentHour];
+    const bool isDay = today.hour >= kDaylightFirstHour && today.hour < kDaylightEndHour;
+    view.icon = iconFor(hour.weatherCode, isDay);
+    view.temperature = toDegrees(hour.temperature);
+    view.feelsLike = toDegrees(hour.feelsLike);
+    view.wind = hour.wind;
+  } else {
+    view.icon = iconFor(forecast.current.weatherCode, forecast.current.isDay);
+    view.temperature = toDegrees(forecast.current.temperature);
+    view.feelsLike = toDegrees(forecast.current.feelsLike);
+    view.wind = forecast.current.wind;
+  }
+  view.high = toDegrees(forecast.days[shownDay].high);
+  view.low = toDegrees(forecast.days[shownDay].low);
+
+  const uint32_t shownUntil = std::max(now, nextUpdate);
+  view.offline = lastFetchFailed && shownUntil > forecast.fetchedAt + kMaxCurrentAge;
+  const CivilTime fetched = zone.toLocal(forecast.fetchedAt);
+  if (view.offline) {
+    snprintf(view.updated, sizeof(view.updated), "Offline, data from %s %02u:%02u",
+             kWeekdays[fetched.weekday], static_cast<unsigned>(fetched.hour),
+             static_cast<unsigned>(fetched.minute));
+  } else {
+    snprintf(view.updated, sizeof(view.updated), "Updated %02u:%02u",
+             static_cast<unsigned>(fetched.hour), static_cast<unsigned>(fetched.minute));
+  }
+
+  const int lastRainHour = findHour(forecast, utcOfShownDay(kLastRainHour));
+  if (view.tomorrow) {
+    writeRainLine(forecast, zone, findHour(forecast, utcOfShownDay(kFirstHour)), lastRainHour,
+                  false, view);
+  } else {
+    writeRainLine(forecast, zone, currentHour, std::max(currentHour, lastRainHour), true, view);
+  }
+
+  for (int i = 0; i < kChartHours; ++i) {
+    const HourForecast& hour = *hours[kChartFirstHour - kFirstHour + i];
+    view.hourTemperatures[i] = toDegrees(hour.temperature);
+    view.hourRain[i] = hour.rainProbability;
+  }
+  const int chartIndex = today.hour - kChartFirstHour;
+  const bool hasMarker = !view.tomorrow && chartIndex >= 0 && chartIndex < kChartHours;
+  view.currentHourIndex = static_cast<int8_t>(hasMarker ? chartIndex : -1);
+
+  for (int i = 0; i < kPartCount; ++i) {
+    const int first = kPartBounds[i];
+    const int end = kPartBounds[i + 1];
+    view.parts[i] = summarize(&hours[first - kFirstHour], end - first);
+    view.parts[i].isCurrent = !view.tomorrow && today.hour >= first && today.hour < end;
+  }
+
+  constexpr int kMaxColumns = sizeof(view.days) / sizeof(view.days[0]);
+  for (int i = shownDay + 1; i < forecast.dayCount && view.dayCount < kMaxColumns; ++i) {
+    const DayForecast& day = forecast.days[i];
+    DayColumn& column = view.days[view.dayCount++];
+    snprintf(column.label, sizeof(column.label), "%s", kWeekdays[dateOf(zone, day).weekday]);
+    column.icon = iconFor(day.weatherCode);
+    column.high = toDegrees(day.high);
+    column.low = toDegrees(day.low);
+  }
+
+  out = view;
+  return true;
+}
