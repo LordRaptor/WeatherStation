@@ -1,18 +1,157 @@
 # WeatherStation
 
-Arduino firmware for the [Elecrow CrowPanel ESP32 5.79" E-Paper HMI](https://www.elecrow.com/wiki/CrowPanel_ESP32_E-paper_5.79-inch_HMI_Display.html)
-(ESP32-S3-WROOM-1-N8R8, 792x272), built with PlatformIO.
+Weather display firmware for the [Elecrow CrowPanel ESP32 5.79" E-Paper HMI](https://www.elecrow.com/wiki/CrowPanel_ESP32_E-paper_5.79-inch_HMI_Display.html)
+(ESP32-S3-WROOM-1-N8R8, 792x272), built with PlatformIO. It fetches the forecast over Wi-Fi,
+draws it and goes back to deep sleep until the next update or button press.
+
+There are two weather views, shown here with sample data. Units are metric.
+
+**Day curve** (default): the weather now, temperature and chance of rain from 07:00 to 22:00, and
+the next four days.
+
+![Day curve view](docs/images/a-today.png)
+
+**Parts of the day**: average temperature and highest chance of rain for morning (06-11), midday
+(11-14), afternoon (14-18) and evening (18-22).
+
+![Parts of the day view](docs/images/b-today.png)
+
+## Setup
+
+1. Flash the firmware, see [Development](#development).
+2. Copy `config.example.json` to the root of a FAT32 microSD card and name it `config.json`.
+3. Enter your Wi-Fi networks, location and time zone. The file contains your passwords in plain
+   text, so do not commit it.
+4. Insert the card and press the rotary switch.
+
+If something is wrong, the display says what. The card is read on every update, so changes apply at
+the next one, or at once with a press of the rotary switch. Leave the card inserted: without it the
+device uses the settings from the last read, but loses them on a reset or power loss.
+
+## Configuration
+
+`wifi`, `location` and `timezone` are required. Unknown fields are ignored. The file may be up to
+16 KB.
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `wifi` | required | List of 1 to 8 networks |
+| `wifi[].ssid` | required | Network name, up to 32 bytes |
+| `wifi[].password` | none | 8 to 63 characters, or a 64-digit hex key. Omit it for open networks |
+| `wifi[].hidden` | `false` | `true` if the network does not broadcast its name |
+| `location.name` | none | Place name, up to 63 bytes |
+| `location.latitude` | none | -90 to 90 |
+| `location.longitude` | none | -180 to 180 |
+| `timezone` | required | POSIX time zone rule, up to 63 characters, see below |
+| `ntp_servers` | `["pool.ntp.org"]` | Up to 3 host names, each up to 63 characters |
+| `schedule.first_update` | `"06:00"` | First update of the day, local time |
+| `schedule.last_update` | `"23:00"` | No scheduled updates after this. Must not be before `first_update` |
+| `schedule.interval_minutes` | `60` | 15 to 1440, counted from `first_update` |
+| `schedule.show_tomorrow_from` | `"20:00"` | From this time the views show tomorrow |
+
+Times are 24-hour, `"00:00"` to `"23:59"`.
+
+**Wi-Fi:** the ESP32-S3 only supports 2.4 GHz; 5 GHz networks do not work. The last network that
+worked is tried first, then the visible ones in the order of the list, then the hidden ones. If the
+weather server cannot be reached through a network, the next one is tried.
+
+**Location:** give a name, or both coordinates. Coordinates take precedence. For a name, the first
+search result is used. Check the place and country on the status screen, and use coordinates if it
+picked the wrong one.
+
+**Time zone:** names like `Europe/Berlin` do not work. Common rules:
+
+| Region | `timezone` |
+| --- | --- |
+| UTC | `UTC0` |
+| UK | `GMT0BST,M3.5.0/1,M10.5.0` |
+| Central Europe | `CET-1CEST,M3.5.0,M10.5.0/3` |
+| Finland, Greece, Romania | `EET-2EEST,M3.5.0/3,M10.5.0/4` |
+| India | `IST-5:30` |
+| Japan | `JST-9` |
+| Sydney, Melbourne | `AEST-10AEDT,M10.1.0,M4.1.0/3` |
+| US Eastern | `EST5EDT,M3.2.0,M11.1.0` |
+| US Central | `CST6CDT,M3.2.0,M11.1.0` |
+| US Mountain | `MST7MDT,M3.2.0,M11.1.0` |
+| US Pacific | `PST8PDT,M3.2.0,M11.1.0` |
+
+Other zones are in the [posix_tz_db list](https://github.com/nayarsystems/posix_tz_db/blob/master/zones.csv).
+
+## Use
+
+| Button | Action |
+| --- | --- |
+| Rotary up / down | Switch between the two views, or leave the status screen |
+| Rotary press | Read the card, update now and redraw |
+| Menu | Status screen: network, place, last and next update, clock sync, last error, version |
+| Exit | Day curve |
+
+Only the rotary press uses Wi-Fi. The chosen view stays until the first scheduled update of the
+next day, which returns to the day curve. Every update closes the status screen.
+
+**Evening:** from `show_tomorrow_from` the chart, parts of the day, high/low and rain line show
+tomorrow, under a "Tomorrow, ..." heading. The current weather stays. The display changes at the
+first update or button press after that time. After midnight it keeps the evening's image until the
+first update; a button press redraws it for the new day.
+
+**Offline:** after a failed update the device tries again after 10 minutes, then after another 20,
+then at the regular times. Retries stay between `first_update` and `last_update`. The last forecast
+stays on the display. Once it is more than 2 hours old, the update time changes to "Offline, data
+from ...", and the current weather comes from the hourly forecast. When the stored forecast no
+longer covers the day, a message with the last error replaces it. The forecast is lost when the
+device is reset or loses power.
+
+## Battery
+
+The board runs from USB-C or a 3.7 V LiPo battery, which it charges over USB. Use a battery with a
+protection circuit and an SH1.0 2-pin plug.
+
+**Check the polarity before connecting it.** The battery's + and - wires must match the connector
+on the board. Plugs are not wired consistently, and reversed polarity can destroy the board.
+
+The board cannot measure the battery, so there is no battery level. When it is empty, the last image
+stays on the display; check the date and update time. Battery life has not been measured yet.
 
 ## Development
 
 ```sh
 pio run                # build
 pio run -t upload      # flash over USB-C
-pio device monitor     # serial output at 115200 baud
 ```
 
 If the upload cannot connect, hold BOOT, tap RST, release BOOT and retry.
 Pin assignments are in `include/pins.h`.
+
+The default build prints nothing of its own on the serial port. The debug environment builds the
+same firmware with `DEBUG=1`, which turns on log output:
+
+```sh
+pio run -e crowpanel_579_debug -t upload
+pio device monitor     # 115200 baud
+```
+
+### Tests
+
+`lib/core` (configuration, schedule, weather data) and `lib/ui` (drawing) do not depend on the
+hardware and are tested on the computer. This needs `g++` on the `PATH`.
+
+```sh
+pio test -e native
+```
+
+The UI tests write every screen to `.pio/previews` as PBM files. `python scripts/preview_screens.py`
+converts them to PNG (needs `pip install pillow`).
+
+### Generated files
+
+- **Fonts** (`lib/ui/src/ui/fonts.h` and `fonts.cpp`): run
+  `python scripts/generate_fonts.py <folder>` with the folder that contains the Liberation Sans
+  2.1.5 TTF files. The download link is in the script. Needs `pip install freetype-py`.
+- **Logo on the status screen** (`lib/ui/src/ui/logo.h` and `logo.cpp`): run
+  `python scripts/generate_logo.py <png>` with the black 1024 px PNG of the logo. Needs
+  `pip install pillow`.
+- **Root certificates for HTTPS** (`certs/x509_crt_bundle.bin`): run
+  `python scripts/update_ca_bundle.py` to download Mozilla's current list and rebuild the bundle.
 
 ## Releases
 
@@ -66,3 +205,11 @@ $esp  = "$HOME\.platformio\packages\tool-esptoolpy\esptool.py"
 
 If the board does not connect, hold BOOT, tap RST, release BOOT and retry. To return to
 WeatherStation, run `pio run -t upload`.
+
+## Credits
+
+- Weather and geocoding data by [Open-Meteo.com](https://open-meteo.com/), licensed under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The firmware rounds and summarises it.
+- The bitmap fonts are derived from
+  [Liberation Sans](https://github.com/liberationfonts/liberation-fonts), licensed under the SIL Open
+  Font License 1.1, see [fonts-LICENSE.txt](lib/ui/src/ui/fonts-LICENSE.txt).

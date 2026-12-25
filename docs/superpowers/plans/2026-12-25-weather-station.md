@@ -156,3 +156,20 @@ void drawMessage(Canvas&, const MessageView&);
 
 - [ ] With the owner's config on the card: real fetch, second fetch after timer wake, NTP sync, memory headroom, awake time.
 - [ ] Fresh reviewer on the whole branch; fix confirmed findings; merge through PRs with green CI.
+
+## Progress (paused 2026-12-25)
+
+Tasks 1 to 6 are done, plus the owner's logo on the status screen. The code runs on the board with the
+owner's config. An independent review found the points below. Fix them (test first in `lib/core`), then
+repeat the board check, open the PR, merge with green CI.
+
+- [ ] 1. An early timer wake (NTP says 19:59:45) shows today, skips the 20:00 slot and switches to tomorrow at 21:00. If the slot that caused the wake is under 10 minutes ahead, use the slot time as "now" for the view, `nextUpdate` and first update of the day. Also, `nextUpdate` must not skip a near slot when `showTomorrowFrom` lies in (now, slot].
+- [ ] 2. With NTP blocked, the `Date` header is used only while the clock is unset, so the clock drifts for months. Use it whenever NTP failed. Reject a forecast that does not cover the current time before it replaces the stored one.
+- [ ] 3. `failureCount` carries over from evening to morning and counts manual presses. Reset it at the first scheduled update of the day; a failed manual fetch does not count and keeps the planned wake.
+- [ ] 4. Data can be almost 3 hours old without the offline label. After a failed fetch, judge the age at the next planned wake.
+- [ ] 5. A chattering button keeps the board awake without limit. Cap button time at 2 minutes per wake, then sleep without that button.
+- [ ] 6. Lost presses: `src/buttons.cpp` drops a press if the pin has bounced back HIGH when the first edge is handled; `src/power.cpp` treats a press just before sleep as a stuck button.
+- [ ] README: without a clock or after a crash, retries also run at night.
+- [ ] Board: measure clock drift over a sleep, confirm the release build is silent on serial.
+- [ ] Owner: try all five buttons, including rotary down from sleep; check the evening switch and the first morning update.
+- [ ] Once there is a battery: measure the sleep current.
