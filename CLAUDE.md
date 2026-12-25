@@ -9,7 +9,7 @@ Arduino C++ firmware, PlatformIO env `crowpanel_579`. Target: Elecrow CrowPanel 
 - Pins: `include/pins.h` only. GPIO7 must be HIGH before display init (missing from vendor wiki). GPIO42 HIGH powers the SD card.
 - Display: GxEPD2 `GxEPD2_579_GDEY0579T93`, 792x272 B/W.
 - Keep `qio_opi` (octal PSRAM). Platform 6.12.0 = Arduino core 2.0.17; vendor targets 2.0.x, so don't move to core 3.x casually.
-- `FIRMWARE_VERSION`: injected into `src/` by `scripts/version.py` from env var, default `dev`. Never hardcode versions.
+- `FIRMWARE_VERSION`: injected into `src/` by `scripts/version.py` from the env var (releases) or `git describe` (local builds), `dev` without tags. Never hardcode versions.
 - Conventional Commits required: on push to `main`, CI runs semantic-release (`fix`/`feat`/`!` publish a GitHub release). Never tag or bump `package.json` manually.
 - `package.json` is release tooling only; needs Node >=26.13.
 - Renaming the env: also update `.releaserc.json` and `.github/workflows/ci.yml`.
