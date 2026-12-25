@@ -200,14 +200,50 @@ void drawIcon(Canvas& canvas, Icon icon, int x, int y, int size) {
       paint.drop(26, 35, 21.5f, 45.5f);
       paint.drop(37, 35, 32.5f, 45.5f);
       break;
+    case Icon::HeavyRain:
+      paint.cloud(4, 0);
+      for (int i = 0; i < 5; ++i) paint.drop(10 + i * 7.5f, 35, 5.5f + i * 7.5f, 45.5f);
+      break;
+    case Icon::Showers:
+    case Icon::ShowersNight:
+      if (icon == Icon::Showers) {
+        paint.sun(31, 17, 7);
+      } else {
+        paint.moon(34, 12, 11);
+      }
+      paint.cloud(1, 9, 0.85f);
+      paint.drop(12, 38, 8.6f, 46);
+      paint.drop(21, 38, 17.6f, 46);
+      paint.drop(30, 38, 26.6f, 46);
+      break;
+    case Icon::FreezingRain:
+      paint.cloud(4, 0);
+      paint.drop(14, 35, 9.5f, 45.5f);
+      paint.drop(23, 35, 18.5f, 45.5f);
+      paint.flake(35, 40, 6.5f);
+      break;
     case Icon::Snow:
       paint.cloud(4, 0);
       paint.flake(14, 40, 6.5f);
       paint.flake(34, 40, 6.5f);
       break;
+    case Icon::HeavySnow:
+      paint.cloud(4, 0);
+      paint.flake(8, 39, 5.5f);
+      paint.flake(24, 41, 5.5f);
+      paint.flake(40, 39, 5.5f);
+      break;
     case Icon::Thunder:
       paint.cloud(4, 0);
       paint.bolt(15, 24.5f);
+      break;
+    case Icon::Hail:
+      paint.cloud(4, 0);
+      paint.bolt(15, 24.5f);
+      for (int i = 0; i < 2; ++i) {
+        paint.drop(7 + i * 32, 37, 7 + i * 32, 37.2f);
+        paint.drop(6 + i * 32, 44.5f, 6 + i * 32, 44.7f);
+      }
       break;
   }
   canvas.reportBox({x, y, x + size, y + size});

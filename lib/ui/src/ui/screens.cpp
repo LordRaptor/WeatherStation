@@ -34,6 +34,9 @@ void drawHighLow(Canvas& canvas, std::initializer_list<const Font*> fonts, int x
                  const WeatherView& view, Align align = Align::Left) {
   char text[32];
   snprintf(text, sizeof(text), "High %d°  Low %d°", view.high, view.low);
+  if (textWidth(**(fonts.end() - 1), text) > width) {  // next to "Freezing rain until 11:00"
+    snprintf(text, sizeof(text), "%d° / %d°", view.high, view.low);
+  }
   canvas.drawText(fitFont(fonts, text, width), x, y, text, align);
 }
 
