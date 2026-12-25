@@ -104,8 +104,8 @@ static void test_today_shows_date_without_heading() {
   TEST_ASSERT_FALSE(view.tomorrow);
   TEST_ASSERT_EQUAL_STRING("Fri 9 October", view.date);
   TEST_ASSERT_EQUAL_STRING("", view.heading);
-  TEST_ASSERT_EQUAL_INT16(12, view.high);
-  TEST_ASSERT_EQUAL_INT16(3, view.low);
+  TEST_ASSERT_EQUAL_INT16(22, view.high);
+  TEST_ASSERT_EQUAL_INT16(7, view.low);
 }
 
 static void test_today_is_shown_until_one_minute_before_the_switch() {
@@ -133,8 +133,50 @@ static void test_tomorrow_keeps_current_values_but_high_and_low_of_the_day_shown
   forecast.fetchedAt = at(20);
   TEST_ASSERT_TRUE(build(at(20)));
   TEST_ASSERT_EQUAL_INT16(4, view.temperature);
-  TEST_ASSERT_EQUAL_INT16(13, view.high);
-  TEST_ASSERT_EQUAL_INT16(4, view.low);
+  TEST_ASSERT_EQUAL_INT16(32, view.high);
+  TEST_ASSERT_EQUAL_INT16(17, view.low);
+}
+
+static void test_high_and_low_cover_the_hours_of_the_chart() {
+  forecast.hours[6].temperature = -50;
+  forecast.hours[23].temperature = 400;
+  TEST_ASSERT_TRUE(build(at(7)));
+  TEST_ASSERT_EQUAL_INT16(22, view.high);
+  TEST_ASSERT_EQUAL_INT16(7, view.low);
+  forecast.hours[7].temperature = -20;
+  forecast.hours[22].temperature = 300;
+  TEST_ASSERT_TRUE(build(at(7)));
+  TEST_ASSERT_EQUAL_INT16(30, view.high);
+  TEST_ASSERT_EQUAL_INT16(-2, view.low);
+}
+
+static void test_night_low_covers_00_to_07() {
+  forecast.hours[0].temperature = -21;
+  forecast.hours[8].temperature = -90;
+  TEST_ASSERT_TRUE(build(at(7)));
+  TEST_ASSERT_TRUE(view.hasNightLow);
+  TEST_ASSERT_EQUAL_INT16(-2, view.nightLow);
+  forecast.hours[7].temperature = -40;
+  TEST_ASSERT_TRUE(build(at(7)));
+  TEST_ASSERT_EQUAL_INT16(-4, view.nightLow);
+}
+
+static void test_night_low_is_shown_until_noon() {
+  TEST_ASSERT_TRUE(build(at(0)));
+  TEST_ASSERT_TRUE(view.hasNightLow);
+  TEST_ASSERT_TRUE(build(at(11, 59)));
+  TEST_ASSERT_TRUE(view.hasNightLow);
+  TEST_ASSERT_TRUE(build(at(12)));
+  TEST_ASSERT_FALSE(view.hasNightLow);
+  TEST_ASSERT_TRUE(build(at(20)));
+  TEST_ASSERT_FALSE(view.hasNightLow);
+}
+
+static void test_no_night_low_for_tomorrow() {
+  config.showTomorrowFrom = 9 * 60;
+  TEST_ASSERT_TRUE(build(at(10)));
+  TEST_ASSERT_TRUE(view.tomorrow);
+  TEST_ASSERT_FALSE(view.hasNightLow);
 }
 
 static void test_tomorrow_chart_and_parts_use_tomorrow() {
@@ -148,7 +190,8 @@ static void test_after_midnight_the_new_day_is_today() {
   TEST_ASSERT_TRUE(build(at(24 + 3)));
   TEST_ASSERT_FALSE(view.tomorrow);
   TEST_ASSERT_EQUAL_STRING("Sat 10 October", view.date);
-  TEST_ASSERT_EQUAL_INT16(13, view.high);
+  TEST_ASSERT_EQUAL_INT16(32, view.high);
+  TEST_ASSERT_EQUAL_INT16(10, view.nightLow);
 }
 
 static void test_tomorrow_heading_across_a_year_end() {
@@ -369,14 +412,13 @@ static void test_parts_mark_none_for_tomorrow() { assertCurrentPart(-1, at(20));
 static void test_rounding_of_negative_temperatures() {
   forecast.current.temperature = -4;
   forecast.current.feelsLike = -5;
-  forecast.days[0].high = -14;
-  forecast.days[0].low = -126;
+  forecast.hours[3].temperature = -126;
   forecast.hours[7].temperature = -16;
   TEST_ASSERT_TRUE(build(at(7)));
   TEST_ASSERT_EQUAL_INT16(0, view.temperature);
   TEST_ASSERT_EQUAL_INT16(-1, view.feelsLike);
-  TEST_ASSERT_EQUAL_INT16(-1, view.high);
-  TEST_ASSERT_EQUAL_INT16(-13, view.low);
+  TEST_ASSERT_EQUAL_INT16(-2, view.low);
+  TEST_ASSERT_EQUAL_INT16(-13, view.nightLow);
   TEST_ASSERT_EQUAL_INT16(-2, view.hourTemperatures[0]);
 }
 
@@ -528,7 +570,7 @@ static void test_changeover_in_autumn_with_data_from_before() {
   TEST_ASSERT_EQUAL_INT16(18, view.hourTemperatures[0]);  // index 24 + 8
   TEST_ASSERT_EQUAL_INT8(1, view.currentHourIndex);
   TEST_ASSERT_EQUAL_STRING("Rain from 15:00", view.rainLine);
-  TEST_ASSERT_EQUAL_INT16(13, view.high);
+  TEST_ASSERT_EQUAL_INT16(33, view.high);
   TEST_ASSERT_EQUAL_STRING("Mon", view.days[0].label);
   TEST_ASSERT_EQUAL_INT16(14, view.days[0].high);
   TEST_ASSERT_EQUAL_STRING("Thu", view.days[3].label);
@@ -551,6 +593,8 @@ static void test_changeover_in_autumn_with_data_from_the_same_day() {
   TEST_ASSERT_TRUE(build(sunday0800));
   TEST_ASSERT_EQUAL_STRING("Sun 25 October", view.date);
   TEST_ASSERT_EQUAL_INT16(7, view.hourTemperatures[0]);
+  TEST_ASSERT_TRUE(view.hasNightLow);  // from the hours there are
+  TEST_ASSERT_EQUAL_INT16(0, view.nightLow);
   TEST_ASSERT_EQUAL_STRING("Mon", view.days[0].label);
 }
 
@@ -565,7 +609,7 @@ static void test_changeover_in_spring_with_data_from_before() {
   TEST_ASSERT_EQUAL_STRING("Sun 29 March", view.date);
   TEST_ASSERT_EQUAL_INT16(16, view.hourTemperatures[0]);  // index 24 + 6
   TEST_ASSERT_EQUAL_INT8(1, view.currentHourIndex);
-  TEST_ASSERT_EQUAL_INT16(13, view.high);
+  TEST_ASSERT_EQUAL_INT16(31, view.high);
   TEST_ASSERT_EQUAL_STRING("Mon", view.days[0].label);
   TEST_ASSERT_EQUAL_INT16(14, view.days[0].high);
 }
@@ -580,8 +624,9 @@ static void test_recorded_berlin_response() {
   TEST_ASSERT_EQUAL_STRING("Updated 11:16", view.updated);
   TEST_ASSERT_EQUAL_INT16(6, view.temperature);
   TEST_ASSERT_EQUAL_INT16(4, view.feelsLike);
-  TEST_ASSERT_EQUAL_INT16(8, view.high);
+  TEST_ASSERT_EQUAL_INT16(7, view.high);
   TEST_ASSERT_EQUAL_INT16(5, view.low);
+  TEST_ASSERT_EQUAL_INT16(6, view.nightLow);  // 5.5
   TEST_ASSERT_EQUAL_STRING("No rain expected", view.rainLine);
   TEST_ASSERT_EQUAL_INT8(4, view.currentHourIndex);
   TEST_ASSERT_TRUE(view.parts[1].isCurrent);
@@ -631,6 +676,10 @@ int main() {
   RUN_TEST(test_tomorrow_is_shown_from_the_switch_time);
   RUN_TEST(test_tomorrow_switch_time_is_configurable);
   RUN_TEST(test_tomorrow_keeps_current_values_but_high_and_low_of_the_day_shown);
+  RUN_TEST(test_high_and_low_cover_the_hours_of_the_chart);
+  RUN_TEST(test_night_low_covers_00_to_07);
+  RUN_TEST(test_night_low_is_shown_until_noon);
+  RUN_TEST(test_no_night_low_for_tomorrow);
   RUN_TEST(test_tomorrow_chart_and_parts_use_tomorrow);
   RUN_TEST(test_after_midnight_the_new_day_is_today);
   RUN_TEST(test_tomorrow_heading_across_a_year_end);

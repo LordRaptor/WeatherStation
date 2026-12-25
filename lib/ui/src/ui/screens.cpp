@@ -46,8 +46,9 @@ void drawUpdated(Canvas& canvas, int y, const WeatherView& view) {
   }
 }
 
-// Icon, temperature and details of the current weather, starting at `top`, 165 pixels high
-void drawNow(Canvas& canvas, int top, const WeatherView& view) {
+// Icon, temperature and details of the current weather, starting at `top`, 165 pixels high.
+// Returns the baseline for another line below.
+int drawNow(Canvas& canvas, int top, const WeatherView& view) {
   constexpr int kIconSize = 84;
   constexpr int kTemperatureLeft = 100;
   char text[24];
@@ -67,6 +68,18 @@ void drawNow(Canvas& canvas, int top, const WeatherView& view) {
   }
   snprintf(text, sizeof(text), "Wind %d km/h", view.wind);
   canvas.drawText(fonts::kRegular23, kNowLeft, y, text);
+  return y + 27;
+}
+
+void drawNightLow(Canvas& canvas, int y, const WeatherView& view) {
+  constexpr int kIcyRoads = 3;  // roads can freeze although the air is slightly warmer than 0
+  char text[24];
+  snprintf(text, sizeof(text), "Night low %d°", view.nightLow);
+  if (view.nightLow <= kIcyRoads) {
+    canvas.drawInvertedText(fonts::kBold20, kNowLeft + 5, y, text);
+  } else {
+    canvas.drawText(fonts::kRegular23, kNowLeft, y, text);
+  }
 }
 
 void formatRange(char* out, size_t size, const DayColumn& day) {
@@ -158,6 +171,8 @@ void drawChart(Canvas& canvas, int lineTop, const WeatherView& view) {
     }
   }
   canvas.fillRect({kMainLeft, kAxisY, kChartRight, kAxisY + 2});
+  constexpr int kFullY = kAxisY - kFullBar;
+  for (int x = kMainLeft; x < kChartRight; x += 6) canvas.fillRect({x, kFullY, x + 2, kFullY + 1});
 
   for (int i = 0; i + 1 < kChartHours; ++i) {
     if (i >= view.currentHourIndex) {
@@ -192,7 +207,7 @@ void drawChart(Canvas& canvas, int lineTop, const WeatherView& view) {
       canvas.drawText(fonts::kBold18, hourX(i), kAxisY + 18, text, Align::Center);
     }
   }
-  snprintf(text, sizeof(text), "Bars: chance of rain, max %d%%", maxRain);
+  snprintf(text, sizeof(text), "Chance of rain: max %d%%, dots = 100%%", maxRain);
   canvas.drawText(fonts::kBold16, kMainLeft, 263, text);
 }
 
@@ -266,7 +281,8 @@ void drawDayCurve(Canvas& canvas, const WeatherView& view) {
   canvas.clear();
 
   canvas.drawText(fonts::kBold22, kNowLeft, 28, view.date);
-  drawNow(canvas, 42, view);
+  const int nextLine = drawNow(canvas, 42, view);
+  if (view.hasNightLow) drawNightLow(canvas, nextLine, view);
   drawUpdated(canvas, 256, view);
   canvas.fillRect({kNowDivider, kMargin + 2, kNowDivider + 2, Canvas::kHeight - kMargin - 2});
 

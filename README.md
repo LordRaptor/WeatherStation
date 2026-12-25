@@ -7,7 +7,9 @@ draws it and goes back to deep sleep until the next update or button press.
 There are two weather views, shown here with sample data. Units are metric.
 
 **Day curve** (default): the weather now, temperature and chance of rain from 07:00 to 22:00, and
-the next four days.
+the next four days. The high and low on the left cover the same hours; those of the next days cover
+the whole day. Until noon it also shows the lowest temperature between 00:00 and 07:00, white on black
+at 3° or below because roads may be icy.
 
 ![Day curve view](docs/images/a-today.png)
 
