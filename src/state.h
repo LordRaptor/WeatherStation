@@ -38,12 +38,12 @@ struct State {
   bool statusShown;   // the status screen covers `screen`
   uint32_t drawnCrc;  // of the image on the panel, 0 = unknown
 
-  uint32_t lastScheduledUpdate;
+  uint32_t lastScheduledUpdate;  // its slot, if the wake came early
   uint32_t lastNtpSync;
   uint32_t nextWake;
 
   Failure failure;
-  uint8_t failureCount;  // consecutive
+  uint8_t failureCount;  // scheduled updates in a row, since the first one of the day
   uint32_t lastErrorAt;  // 0 = clock was not set
   char lastError[96];    // of `failure`, or an earlier one if that is None
   char note[64];

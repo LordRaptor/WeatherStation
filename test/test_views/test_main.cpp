@@ -37,9 +37,10 @@ static void makeForecast(uint32_t start, uint32_t fetchedAt) {
   }
 }
 
-static bool build(uint32_t now, bool lastFetchFailed = false) {
+// `nextUpdate` 0 = already due
+static bool build(uint32_t now, bool lastFetchFailed = false, uint32_t nextUpdate = 0) {
   memset(&view, 0, sizeof(view));
-  return buildWeatherView(forecast, config, zone, now, lastFetchFailed, view);
+  return buildWeatherView(forecast, config, zone, now, nextUpdate, lastFetchFailed, view);
 }
 
 static void assertIcon(Icon expected, Icon actual) {
@@ -449,6 +450,25 @@ static void test_offline_names_the_day_and_time_of_the_data() {
   TEST_ASSERT_EQUAL_STRING("Offline, data from Fri 07:00", view.updated);
 }
 
+static void test_offline_if_the_data_gets_too_old_before_the_next_update() {
+  TEST_ASSERT_TRUE(build(at(8, 59), true, at(9, 1)));
+  TEST_ASSERT_TRUE(view.offline);
+  TEST_ASSERT_EQUAL_STRING("Offline, data from Fri 07:00", view.updated);
+  TEST_ASSERT_EQUAL_INT16(4, view.temperature);  // still the current values
+}
+
+static void test_not_offline_if_the_next_update_comes_in_time() {
+  TEST_ASSERT_TRUE(build(at(8, 30), true, at(9)));
+  TEST_ASSERT_FALSE(view.offline);
+}
+
+static void test_not_offline_before_a_long_sleep_after_a_successful_fetch() {
+  forecast.fetchedAt = at(23);
+  TEST_ASSERT_TRUE(build(at(23), false, at(24 + 6)));
+  TEST_ASSERT_FALSE(view.offline);
+  TEST_ASSERT_EQUAL_STRING("Updated 23:00", view.updated);
+}
+
 static void test_clock_slightly_behind_the_fetch_time_counts_as_fresh() {
   TEST_ASSERT_TRUE(build(at(6, 58), true));
   TEST_ASSERT_FALSE(view.offline);
@@ -469,7 +489,7 @@ static void assertNoView(uint32_t now) {
   WeatherView before;
   memset(&view, 0x5A, sizeof(view));
   memcpy(&before, &view, sizeof(view));
-  TEST_ASSERT_FALSE(buildWeatherView(forecast, config, zone, now, true, view));
+  TEST_ASSERT_FALSE(buildWeatherView(forecast, config, zone, now, 0, true, view));
   TEST_ASSERT_EQUAL_MEMORY(&before, &view, sizeof(view));
 }
 
@@ -648,6 +668,9 @@ int main() {
   RUN_TEST(test_offline_needs_a_failed_fetch);
   RUN_TEST(test_offline_needs_data_older_than_two_hours);
   RUN_TEST(test_offline_names_the_day_and_time_of_the_data);
+  RUN_TEST(test_offline_if_the_data_gets_too_old_before_the_next_update);
+  RUN_TEST(test_not_offline_if_the_next_update_comes_in_time);
+  RUN_TEST(test_not_offline_before_a_long_sleep_after_a_successful_fetch);
   RUN_TEST(test_clock_slightly_behind_the_fetch_time_counts_as_fresh);
   RUN_TEST(test_data_from_yesterday_still_shows_today);
   RUN_TEST(test_last_covered_day_shows_until_the_evening);

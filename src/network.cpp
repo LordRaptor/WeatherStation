@@ -14,6 +14,8 @@
 #include <memory>
 
 #include "core/open_meteo.h"
+#include "core/schedule.h"
+#include "core/time_zone.h"
 #include "debug_log.h"
 
 extern const uint8_t kCaBundle[] asm("_binary_certs_x509_crt_bundle_bin_start");
@@ -135,7 +137,8 @@ static void readBody(HTTPClient& http, Response& response) {
   }
 }
 
-static Response get(const char* url) {
+// With `setClock` the clock is set from the answer.
+static Response get(const char* url, bool setClock) {
   const uint32_t start = millis();
   WiFiClientSecure client;
   client.setCACertBundle(kCaBundle);
@@ -150,7 +153,7 @@ static Response get(const char* url) {
   Response response;
   if (!http.begin(client, url)) return response;
   response.code = http.GET();
-  if (response.code > 0 && !isClockSet()) setClockFromHeader(http.header("Date"));
+  if (response.code > 0 && setClock) setClockFromHeader(http.header("Date"));
   if (response.code == HTTP_CODE_OK) readBody(http, response);
   http.end();
   LOG("HTTPS: status %d, %u bytes in %lu ms", response.code,
@@ -178,13 +181,13 @@ static Failure describeHttpFailure(const Response& response, const char* what, c
 
 // ---------------------------------------------------------------- Weather
 
-static Failure resolvePlace(State& state, char* error, size_t errorSize) {
+static Failure resolvePlace(State& state, bool setClock, char* error, size_t errorSize) {
   char url[kMaxUrl];
   if (buildGeocodingUrl(state.config.place, url, sizeof(url)) == 0) {
     strlcpy(error, "location.name: too long", errorSize);
     return Failure::PlaceNotFound;
   }
-  const Response response = get(url);
+  const Response response = get(url, setClock);
   PlaceResult result = PlaceResult::Invalid;
   if (response.code == HTTP_CODE_OK) {
     result = parsePlace(response.body.get(), response.length, state.place);
@@ -201,7 +204,7 @@ static Failure resolvePlace(State& state, char* error, size_t errorSize) {
   return Failure::None;
 }
 
-static Failure fetchForecast(State& state, char* error, size_t errorSize) {
+static Failure fetchForecast(State& state, bool setClock, char* error, size_t errorSize) {
   const Config& config = state.config;
   char url[kMaxUrl];
   const double latitude = config.hasCoordinates ? config.latitude : state.place.latitude;
@@ -210,7 +213,7 @@ static Failure fetchForecast(State& state, char* error, size_t errorSize) {
     strlcpy(error, "The weather request is too long", errorSize);
     return Failure::ServerError;
   }
-  const Response response = get(url);
+  const Response response = get(url, setClock);
   if (response.code != HTTP_CODE_OK) {
     return describeHttpFailure(response, "weather", error, errorSize);
   }
@@ -219,18 +222,26 @@ static Failure fetchForecast(State& state, char* error, size_t errorSize) {
     return Failure::NoClock;
   }
   if (!parseForecast(response.body.get(), response.length, currentTime(), state.forecast)) {
+    state.lastNtpSync = 0;  // a wrong clock also makes the forecast invalid, so sync next time
     return describeHttpFailure(response, "weather", error, errorSize);
   }
   return Failure::None;
 }
 
 static Failure updateThroughCurrentNetwork(State& state, char* error, size_t errorSize) {
-  if (syncClock(state.config)) state.lastNtpSync = currentTime();
+  TimeZone zone;
+  TimeZone::parse(state.config.timezone, zone);
+  bool isSyncDue = isNtpSyncDue(zone, state.lastNtpSync, isClockSet(), currentTime());
+  if (isSyncDue && syncClock(state.config)) {
+    state.lastNtpSync = currentTime();
+    isSyncDue = false;
+  }
+  // If NTP failed, the weather server sets the clock. That is no sync, so NTP stays due.
   if (!state.config.hasCoordinates && !state.hasPlace) {
-    const Failure failure = resolvePlace(state, error, errorSize);
+    const Failure failure = resolvePlace(state, isSyncDue, error, errorSize);
     if (failure != Failure::None) return failure;
   }
-  return fetchForecast(state, error, errorSize);
+  return fetchForecast(state, isSyncDue, error, errorSize);
 }
 
 // ---------------------------------------------------------------- Wi-Fi

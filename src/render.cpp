@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <esp_rom_crc.h>
 
+#include "core/schedule.h"
 #include "core/time_zone.h"
 #include "core/views.h"
 #include "debug_log.h"
@@ -133,8 +134,10 @@ static bool needsMessage() {
 
 static bool renderWeather(Canvas& canvas, const TimeZone& zone) {
   static WeatherView view;
+  // After an early wake the view already belongs to the slot, also when a button redraws it
+  const uint32_t now = effectiveTime(state.lastScheduledUpdate, currentTime());
   if (needsMessage() || !state.hasConfig || !isClockSet() || state.forecast.fetchedAt == 0 ||
-      !buildWeatherView(state.forecast, state.config, zone, currentTime(),
+      !buildWeatherView(state.forecast, state.config, zone, now, state.nextWake,
                         state.failure != Failure::None, view)) {
     return false;
   }

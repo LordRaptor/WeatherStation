@@ -51,6 +51,10 @@ device uses the settings from the last read, but loses them on a reset or power 
 
 Times are 24-hour, `"00:00"` to `"23:59"`.
 
+**Clock:** the time comes from the NTP servers once a day, normally at the first update. If they do
+not answer, the weather server's time is used and NTP is tried again at the next update. The status
+screen shows the last successful NTP sync.
+
 **Wi-Fi:** the ESP32-S3 only supports 2.4 GHz; 5 GHz networks do not work. The last network that
 worked is tried first, then the visible ones in the order of the list, then the hidden ones. If the
 weather server cannot be reached through a network, the next one is tried.
@@ -95,11 +99,13 @@ first update or button press after that time. After midnight it keeps the evenin
 first update; a button press redraws it for the new day.
 
 **Offline:** after a failed update the device tries again after 10 minutes, then after another 20,
-then at the regular times. Retries stay between `first_update` and `last_update`. The last forecast
-stays on the display. Once it is more than 2 hours old, the update time changes to "Offline, data
-from ...", and the current weather comes from the hourly forecast. When the stored forecast no
-longer covers the day, a message with the last error replaces it. The forecast is lost when the
-device is reset or loses power.
+then at the regular times. Retries stay between `first_update` and `last_update`, except while the
+time is unknown or after a crash: then they also run at night. A failed update that you started with
+the rotary switch does not change the planned times. The last forecast stays on the display. If it
+will be more than 2 hours old by the next planned update, the update time changes to "Offline, data
+from ...". Once it is that old, the current weather comes from the hourly forecast. When the stored
+forecast no longer covers the day, a message with the last error replaces it. The forecast is lost
+when the device is reset or loses power.
 
 ## Battery
 

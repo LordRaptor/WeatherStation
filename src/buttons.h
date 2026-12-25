@@ -15,8 +15,14 @@ void beginButtons();
 // Waits up to `timeoutMs` for the next press.
 bool nextPress(ButtonPress& press, uint32_t timeoutMs);
 
-// Waits until no button is down. Returns early, with false, if there is a new press to handle.
-bool waitForRelease(uint32_t timeoutMs);
+enum class ButtonState { Released, Pressed, Stuck };
 
-// GPIO mask of the buttons that are up and can wake the board.
-uint64_t releasedButtonMask();
+// Waits until no button is down. Returns early, with Pressed, if there is a new press to handle.
+// After the timeout a button is Stuck: held down or chattering.
+ButtonState waitForRelease(uint32_t timeoutMs);
+
+// GPIO mask of the buttons that can wake the board: those that are up and, with `onlyQuiet`, have
+// not changed for a while. Others would wake it at once, over and over.
+uint64_t wakeButtonMask(bool onlyQuiet);
+
+bool isPressWaiting();

@@ -89,6 +89,79 @@ void test_single_daily_update() {
   TEST_ASSERT_EQUAL_UINT32(at(7, 2, 7, 0), next(at(7, 1, 6, 55)));
 }
 
+void test_near_slot_is_kept_if_it_switches_to_tomorrow() {
+  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 20, 0), next(at(7, 1, 19, 55)));
+  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 20, 0), next(at(7, 1, 19, 59, 59)));
+  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 20, 0), next(at(7, 1, 19, 55), 1));
+  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 21, 0), next(at(7, 1, 20, 0)));
+  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 20, 0), next(at(7, 1, 18, 55)));  // no switch at 19:00
+}
+
+void test_near_slot_is_kept_only_while_the_switch_is_ahead() {
+  config.showTomorrowFrom = 19 * 60 + 56;
+  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 20, 0), next(at(7, 1, 19, 55)));
+  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 21, 0), next(at(7, 1, 19, 56)));
+  config.showTomorrowFrom = 20 * 60 + 1;
+  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 21, 0), next(at(7, 1, 19, 55)));
+}
+
+void test_early_wake_counts_as_the_planned_time() {
+  const uint32_t slot = at(7, 1, 20, 0);
+  TEST_ASSERT_EQUAL_UINT32(slot, effectiveTime(slot, at(7, 1, 19, 59, 45)));
+  TEST_ASSERT_EQUAL_UINT32(slot, effectiveTime(slot, at(7, 1, 19, 50, 1)));
+  TEST_ASSERT_EQUAL_UINT32(at(7, 1, 21, 0), next(effectiveTime(slot, at(7, 1, 19, 59, 45))));
+}
+
+void test_effective_time_is_otherwise_the_real_time() {
+  const uint32_t slot = at(7, 1, 20, 0);
+  TEST_ASSERT_EQUAL_UINT32(slot, effectiveTime(slot, slot));
+  TEST_ASSERT_EQUAL_UINT32(slot + 30, effectiveTime(slot, slot + 30));
+  TEST_ASSERT_EQUAL_UINT32(slot - 600, effectiveTime(slot, slot - 600));
+  TEST_ASSERT_EQUAL_UINT32(slot, effectiveTime(0, slot));    // nothing planned
+  TEST_ASSERT_EQUAL_UINT32(slot, effectiveTime(700, slot));  // planned before the clock was set
+}
+
+void test_failures_in_a_row_are_counted() {
+  TEST_ASSERT_EQUAL_UINT8(1, countFailures(0, true, true, false));
+  TEST_ASSERT_EQUAL_UINT8(3, countFailures(2, true, true, false));
+  TEST_ASSERT_EQUAL_UINT8(255, countFailures(255, true, true, false));
+}
+
+void test_success_resets_the_failures() {
+  TEST_ASSERT_EQUAL_UINT8(0, countFailures(2, false, true, false));
+  TEST_ASSERT_EQUAL_UINT8(0, countFailures(2, false, false, false));
+}
+
+void test_failures_do_not_carry_over_to_the_next_day() {
+  TEST_ASSERT_EQUAL_UINT8(1, countFailures(5, true, true, true));
+}
+
+void test_failed_manual_update_does_not_count() {
+  TEST_ASSERT_EQUAL_UINT8(0, countFailures(0, true, false, false));
+  TEST_ASSERT_EQUAL_UINT8(2, countFailures(2, true, false, false));
+}
+
+void test_sync_is_due_without_a_clock_or_an_earlier_sync() {
+  TEST_ASSERT_TRUE(isNtpSyncDue(berlin, 0, false, 700));
+  TEST_ASSERT_TRUE(isNtpSyncDue(berlin, at(7, 1, 6, 0), false, 700));
+  TEST_ASSERT_TRUE(isNtpSyncDue(berlin, 600, false, 700));  // a server sent nonsense
+  TEST_ASSERT_TRUE(isNtpSyncDue(berlin, 0, true, at(7, 1, 6, 0)));
+}
+
+void test_sync_is_due_once_per_local_date() {
+  TEST_ASSERT_FALSE(isNtpSyncDue(berlin, at(7, 1, 6, 0), true, at(7, 1, 7, 0)));
+  TEST_ASSERT_FALSE(isNtpSyncDue(berlin, at(7, 1, 0, 0), true, at(7, 1, 23, 59)));
+  TEST_ASSERT_FALSE(isNtpSyncDue(berlin, at(7, 1, 1, 30), true, at(7, 1, 2, 30)));  // UTC midnight
+  TEST_ASSERT_TRUE(isNtpSyncDue(berlin, at(7, 1, 23, 59), true, at(7, 2, 0, 0)));
+  TEST_ASSERT_TRUE(isNtpSyncDue(berlin, at(7, 1, 6, 0), true, at(8, 1, 6, 0)));
+}
+
+void test_sync_time_in_the_future_after_a_clock_correction() {
+  TEST_ASSERT_FALSE(isNtpSyncDue(berlin, at(7, 1, 6, 0, 1), true, at(7, 1, 6, 0)));
+  // Waiting for that date could take forever
+  TEST_ASSERT_TRUE(isNtpSyncDue(berlin, at(7, 3, 6, 0), true, at(7, 1, 6, 0)));
+}
+
 void test_unusable_config_does_not_hang() {
   config = Config{};
   const uint32_t now = at(7, 1, 7, 0);
@@ -118,6 +191,7 @@ void setUp() {
   config.firstUpdate = 6 * 60;
   config.lastUpdate = 23 * 60;
   config.interval = 60;
+  config.showTomorrowFrom = 20 * 60;
 }
 void tearDown() {}
 
@@ -132,6 +206,17 @@ int main() {
   RUN_TEST(test_changeover_nights);
   RUN_TEST(test_always_moves_forward_around_the_clock);
   RUN_TEST(test_single_daily_update);
+  RUN_TEST(test_near_slot_is_kept_if_it_switches_to_tomorrow);
+  RUN_TEST(test_near_slot_is_kept_only_while_the_switch_is_ahead);
+  RUN_TEST(test_early_wake_counts_as_the_planned_time);
+  RUN_TEST(test_effective_time_is_otherwise_the_real_time);
+  RUN_TEST(test_failures_in_a_row_are_counted);
+  RUN_TEST(test_success_resets_the_failures);
+  RUN_TEST(test_failures_do_not_carry_over_to_the_next_day);
+  RUN_TEST(test_failed_manual_update_does_not_count);
+  RUN_TEST(test_sync_is_due_without_a_clock_or_an_earlier_sync);
+  RUN_TEST(test_sync_is_due_once_per_local_date);
+  RUN_TEST(test_sync_time_in_the_future_after_a_clock_correction);
   RUN_TEST(test_unusable_config_does_not_hang);
   RUN_TEST(test_first_update_of_day);
   return UNITY_END();

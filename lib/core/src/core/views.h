@@ -59,6 +59,7 @@ struct WeatherView {
   uint8_t dayCount;
 };
 
+// `nextUpdate` is the time of the next planned update, until which the view stays on the display.
 // Returns false if the forecast does not cover both `now` and the day to show.
 bool buildWeatherView(const Forecast& forecast, const Config& config, const TimeZone& zone,
-                      uint32_t now, bool lastFetchFailed, WeatherView& out);
+                      uint32_t now, uint32_t nextUpdate, bool lastFetchFailed, WeatherView& out);

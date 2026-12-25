@@ -9,20 +9,28 @@
 #include "pins.h"
 
 static constexpr uint32_t kDebounceMs = 40;
+static constexpr uint32_t kQuietMs = 10000;  // longer than the gaps of a button that keeps us awake
 static constexpr int kButtonCount = 5;
 static constexpr int8_t kButtonPins[kButtonCount] = {  // in the order of Button
     pins::kButtonMenu, pins::kButtonExit, pins::kRotaryUp, pins::kRotaryDown, pins::kRotaryPress};
 
 static QueueHandle_t presses;
 static volatile uint32_t lastEdge[kButtonCount];
+static volatile bool wasDown[kButtonCount];  // at the last edge, so the settled level after bounce
+static volatile bool isArmed[kButtonCount];  // was up before the current bounce, not yet counted
 
-// Runs on both edges, so that contact bounce on release does not count as another press
+// Runs on both edges, so that contact bounce on release does not count as another press. The first
+// edge of a press may already read HIGH again. The press then counts at a later edge of the bounce;
+// the last one always reads the settled level.
 static void IRAM_ATTR onEdge(void* argument) {
   const int index = reinterpret_cast<intptr_t>(argument);
   const uint32_t now = millis();
-  const bool settled = now - lastEdge[index] >= kDebounceMs;
+  const bool isDown = digitalRead(kButtonPins[index]) == LOW;
+  if (now - lastEdge[index] >= kDebounceMs) isArmed[index] = !wasDown[index];
   lastEdge[index] = now;
-  if (!settled || digitalRead(kButtonPins[index]) != LOW) return;
+  wasDown[index] = isDown;
+  if (!isDown || !isArmed[index]) return;
+  isArmed[index] = false;
 
   const ButtonPress press = {static_cast<Button>(index), now};
   BaseType_t higherPriorityTaskWoken = pdFALSE;
@@ -31,6 +39,11 @@ static void IRAM_ATTR onEdge(void* argument) {
 }
 
 static bool isDown(int index) { return digitalRead(kButtonPins[index]) == LOW; }
+
+static uint32_t msSinceEdge(int index) {
+  const uint32_t edge = lastEdge[index];  // read first, the interrupt may move it past millis()
+  return millis() - edge;
+}
 
 void beginButtons() {
   presses = xQueueCreate(16, sizeof(ButtonPress));
@@ -49,6 +62,10 @@ void beginButtons() {
     }
     lastEdge[i] = millis();
     attachInterruptArg(pin, onEdge, reinterpret_cast<void*>(static_cast<intptr_t>(i)), CHANGE);
+    // An edge from here on runs the interrupt afterwards, which corrects the level
+    noInterrupts();
+    wasDown[i] = isDown(i);
+    interrupts();
   }
 }
 
@@ -59,28 +76,30 @@ bool nextPress(ButtonPress& press, uint32_t timeoutMs) {
   return true;
 }
 
-bool waitForRelease(uint32_t timeoutMs) {
+ButtonState waitForRelease(uint32_t timeoutMs) {
   const uint32_t start = millis();
-  bool down = true;
-  while (down && millis() - start < timeoutMs) {
-    if (uxQueueMessagesWaiting(presses) > 0) return false;
-    down = false;
+  while (true) {
+    if (isPressWaiting()) return ButtonState::Pressed;
+    bool isSettled = true;
     for (int i = 0; i < kButtonCount; ++i) {
-      if (isDown(i) || millis() - lastEdge[i] < kDebounceMs) down = true;
+      if (isDown(i) || msSinceEdge(i) < kDebounceMs) isSettled = false;
     }
-    if (down) delay(10);
+    if (isSettled) return ButtonState::Released;
+    if (millis() - start >= timeoutMs) return ButtonState::Stuck;
+    delay(10);
   }
-  return uxQueueMessagesWaiting(presses) == 0;
 }
 
-uint64_t releasedButtonMask() {
+uint64_t wakeButtonMask(bool onlyQuiet) {
   uint64_t mask = 0;
   for (int i = 0; i < kButtonCount; ++i) {
-    if (isDown(i)) {
-      LOG("Button %d is stuck, it cannot wake the board", i);
+    if (isDown(i) || (onlyQuiet && msSinceEdge(i) < kQuietMs)) {
+      LOG("Button %d is down or chatters, it cannot wake the board", i);
     } else {
       mask |= 1ULL << kButtonPins[i];
     }
   }
   return mask;
 }
+
+bool isPressWaiting() { return uxQueueMessagesWaiting(presses) > 0; }

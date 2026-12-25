@@ -8,7 +8,6 @@
 
 #include <algorithm>
 
-#include "buttons.h"
 #include "debug_log.h"
 #include "pins.h"
 
@@ -87,13 +86,11 @@ uint32_t retryDelay(uint32_t failures) {
   return failures == 2 ? 20 * 60 : 60 * 60;
 }
 
-void enterDeepSleep(uint32_t seconds, bool crashed) {
+void enterDeepSleep(uint32_t seconds, uint64_t wakeButtons, bool crashed) {
   if (WiFi.getMode() != WIFI_OFF) WiFi.mode(WIFI_OFF);
   if (!crashed) crashes = 0;
 
-  // A button that is still down would wake the board at once, over and over
-  const uint64_t buttons = releasedButtonMask();
-  if (buttons != 0) esp_sleep_enable_ext1_wakeup(buttons, ESP_EXT1_WAKEUP_ANY_LOW);
+  if (wakeButtons != 0) esp_sleep_enable_ext1_wakeup(wakeButtons, ESP_EXT1_WAKEUP_ANY_LOW);
   seconds = std::min(std::max(seconds, kMinSleep), kMaxSleep);
   esp_sleep_enable_timer_wakeup(seconds * 1000000ULL);
 

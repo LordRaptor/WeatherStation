@@ -17,6 +17,7 @@ enum class PlaceResult { Found, NotFound, Invalid };
 size_t buildForecastUrl(double latitude, double longitude, char* out, size_t size);
 size_t buildGeocodingUrl(const char* place, char* out, size_t size);
 
-// Leave `out` untouched unless the response is complete and valid.
+// Leave `out` untouched unless the response is complete and valid. A forecast must also cover the
+// time `fetchedAt`.
 bool parseForecast(const char* json, size_t length, uint32_t fetchedAt, Forecast& out);
 PlaceResult parsePlace(const char* json, size_t length, Place& out);

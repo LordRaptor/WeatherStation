@@ -74,7 +74,9 @@ Hardware facts come from Elecrow's V1.3 schematic and examples. The owner's boar
 | Exit | View A, no Wi-Fi |
 
 After a button action the board stays awake about 5 seconds for further presses **(call)**. It must
-not enter sleep in a way that a held or stuck button wakes it in a loop.
+not enter sleep in a way that a held or stuck button wakes it in a loop. It handles buttons for at most
+2 minutes per wake. Then it sleeps, and only buttons that have been quiet can wake it before the next
+timer wake **(call)**.
 
 The chosen view persists. The first scheduled update of each day switches back to A, even if the
 fetch fails. Any scheduled update closes the status screen **(call)**.
@@ -83,10 +85,16 @@ fetch fails. Any scheduled update closes the status screen **(call)**.
 
 - By default updates run hourly from 06:00 to 23:00 inclusive. Times are local. No scheduled wakes
   or redraws happen outside that window.
-- Compute the next wake from the freshly synced clock. Skip a slot less than 10 minutes away, so an
-  early wake caused by drift does not fetch twice **(call)**.
+- Compute the next wake from the clock after the update. A timer wake that comes less than 10 minutes
+  early because of drift counts as the planned time, for the schedule and for the day shown
+  **(call)**.
+- Skip a slot less than 10 minutes away, unless the change to tomorrow's weather lies between now and
+  that slot **(call)**.
 - After a failed fetch, retry after 10 and then 20 minutes, then resume the schedule. Retries stay
-  inside the update window. Never retry in a tight loop **(call)**.
+  inside the update window. Never retry in a tight loop **(call)**. Without a clock or after a crash
+  the window is unknown, so those retries also run at night.
+- Failures are counted anew from the first scheduled update of each day. A failed fetch started with
+  the rotary press does not count and keeps the planned wake **(call)**.
 
 ### Today and tomorrow
 
@@ -99,10 +107,15 @@ date keeps it unambiguous. A button press at night redraws it as "today" **(call
 
 ### Clock
 
-- The internal RTC runs through deep sleep and drifts, so sync over NTP on every fetch.
+- The internal RTC runs through deep sleep and drifts only slightly: about 12 ms in 23 minutes were
+  measured. Sync over NTP once a day: an update syncs if the clock is unset or the last successful
+  sync was not on the current local date, so normally the first update of the day. All other updates
+  skip NTP, also those started with the rotary press.
 - NTP servers come from the config; default `pool.ntp.org`. Wait at most about 5 seconds.
-- If NTP fails, keep the RTC time. If the clock was never set, use the `Date` header of the weather
-  response so that weather is still shown **(call)**. The status screen shows the last NTP sync.
+- If a due sync fails, set the clock from the `Date` header of the weather response, so that it does
+  not drift where NTP is blocked **(call)**. Without either, keep the RTC time. This does not count as
+  a sync: NTP is tried again at every update until it succeeds, and the status screen shows the last
+  real sync.
 - Local time uses a POSIX time zone rule from the config, so daylight saving changes work offline
   **(call)**. The API only returns a fixed offset.
 
@@ -128,7 +141,8 @@ Provider: Open-Meteo, no key. One HTTPS request per update, with `timezone=auto`
 A similar request measured 2.3 KB. This one carries 144 hourly entries and will be larger. Responses
 are chunked under HTTP/1.1; HTTP/1.0 returned an unchunked body. Verify the server certificate with
 a CA bundle rather than one pinned certificate. Keep the provider behind one small interface so it
-can be replaced. Validate the response before replacing the stored forecast.
+can be replaced. Validate the response before replacing the stored forecast. A forecast that does not
+cover the current time is rejected, and the update counts as failed.
 
 The licence (CC BY 4.0) is credited with a link in the README. The owner does not want a credit on
 the display.
@@ -142,9 +156,9 @@ covers all 6 days, so an offline device can still show today from yesterday's da
 ### Failures
 
 - **Fetch fails, forecast stored:** keep showing it. Take "now" from the stored hourly forecast for
-  the current hour. When the last fetch failed and the data is more than 2 hours old, replace
-  "Updated 07:00" with an inverted "Offline, data from Fri 07:00" **(call)**. Age alone does not
-  trigger it, so a button press at night does not look like a fault. If the stored data no longer covers the day, treat it as
+  the current hour. When the last fetch failed and the data will be more than 2 hours old by the
+  next planned wake, replace "Updated 07:00" with an inverted "Offline, data from Fri 07:00"
+  **(call)**. Age alone does not trigger it, so a button press at night does not look like a fault. If the stored data no longer covers the day, treat it as
   no forecast.
 - **No forecast stored:** show a plain message: which step failed and what to do.
 - **SD card unreadable:** use the config in RTC memory if there is one, and note it on the status

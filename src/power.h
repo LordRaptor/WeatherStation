@@ -14,7 +14,6 @@ uint32_t crashCount();
 // 10 minutes, then 20, then 60. For wakes that cannot follow the schedule.
 uint32_t retryDelay(uint32_t failures);
 
-// Turns everything off and sleeps until the time is over or a button is pressed. Wait for the
-// buttons to be released first: one that is down cannot wake the board. `crashed` keeps the crash
-// count.
-[[noreturn]] void enterDeepSleep(uint32_t seconds, bool crashed = false);
+// Turns everything off and sleeps until the time is over or one of `wakeButtons` is pressed, a GPIO
+// mask from wakeButtonMask(). `crashed` keeps the crash count.
+[[noreturn]] void enterDeepSleep(uint32_t seconds, uint64_t wakeButtons, bool crashed = false);

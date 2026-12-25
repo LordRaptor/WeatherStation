@@ -224,6 +224,8 @@ bool parseForecast(const char* json, size_t length, uint32_t fetchedAt, Forecast
       !readHours(document["hourly"], forecast) || !readDays(document["daily"], forecast)) {
     return false;
   }
+  const uint32_t end = forecast.firstHour + forecast.hourCount * kSecondsPerHour;
+  if (fetchedAt < forecast.firstHour || fetchedAt >= end) return false;
   out = forecast;
   return true;
 }

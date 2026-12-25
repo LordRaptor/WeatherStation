@@ -1,6 +1,8 @@
 #include <Arduino.h>
 #include <esp_sleep.h>
 
+#include <algorithm>
+
 #include "buttons.h"
 #include "core/schedule.h"
 #include "core/time_zone.h"
@@ -18,14 +20,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);  // TLS and JSON parsing need more than the
 
 static constexpr uint32_t kButtonWindowMs = 5000;
 static constexpr uint32_t kStuckButtonMs = 10000;
-
-static void reportFailure(Failure failure, const char* error) {
-  state.failure = failure;
-  if (state.failureCount < UINT8_MAX) ++state.failureCount;
-  state.lastErrorAt = isClockSet() ? currentTime() : 0;
-  strlcpy(state.lastError, error, sizeof(state.lastError));
-  LOG("Update failed (%u in a row): %s", state.failureCount, error);
-}
+static constexpr uint32_t kButtonLimitMs = 120000;  // per wake
 
 static bool isSameLocation(const Config& a, const Config& b) {
   if (a.hasCoordinates != b.hasCoordinates) return false;
@@ -33,11 +28,10 @@ static bool isSameLocation(const Config& a, const Config& b) {
   return strcmp(a.place, b.place) == 0;
 }
 
-// Returns false if there is no usable config; the failure is then reported.
-static bool loadConfig() {
+// Returns why there is no usable config, or None.
+static Failure loadConfig(char* error, size_t errorSize) {
   static Config config;  // 1 KB
-  char error[sizeof(state.lastError)] = "";
-  const SdResult result = readSdConfig(config, error, sizeof(error));
+  const SdResult result = readSdConfig(config, error, errorSize);
   state.note[0] = '\0';
   switch (result) {
     case SdResult::Ok:
@@ -47,10 +41,9 @@ static bool loadConfig() {
       }
       state.config = config;
       state.hasConfig = true;
-      return true;
+      return Failure::None;
     case SdResult::Invalid:
-      reportFailure(Failure::ConfigInvalid, error);
-      return false;
+      return Failure::ConfigInvalid;
     case SdResult::NoCard:
     case SdResult::NoFile:
       break;
@@ -60,47 +53,55 @@ static bool loadConfig() {
             result == SdResult::NoCard ? "SD card not readable, using the stored settings"
                                        : "No config.json on the card, using the stored settings",
             sizeof(state.note));
-    return true;
+    return Failure::None;
   }
-  reportFailure(result == SdResult::NoCard ? Failure::NoCard : Failure::NoConfigFile, error);
-  return false;
+  return result == SdResult::NoCard ? Failure::NoCard : Failure::NoConfigFile;
 }
 
-static void scheduleNextWake() {
-  const uint32_t now = currentTime();
-  TimeZone zone;
-  if (!isClockSet() || !state.hasConfig || !TimeZone::parse(state.config.timezone, zone)) {
-    state.nextWake = now + retryDelay(state.failureCount);
+static void scheduleNextWake(const TimeZone* zone, bool isScheduled) {
+  const bool failed = state.failure != Failure::None;
+  if (zone == nullptr) {
+    if (isScheduled || !failed) state.nextWake = currentTime() + retryDelay(state.failureCount);
     return;
   }
   // Retrying soon does not help against a mistake in the config
   const bool needsUser =
       state.failure == Failure::ConfigInvalid || state.failure == Failure::PlaceNotFound;
-  state.nextWake = nextUpdate(state.config, zone, now, needsUser ? 0 : state.failureCount);
+  const uint32_t now = effectiveTime(state.lastScheduledUpdate, currentTime());
+  const uint32_t next = nextUpdate(state.config, *zone, now,
+                                   needsUser || !isScheduled ? 0 : state.failureCount);
+  // A failed update by the user must not put off a planned retry
+  state.nextWake = failed && !isScheduled ? std::min(state.nextWake, next) : next;
 }
 
 static void updateWeather(bool isScheduled) {
-  if (loadConfig()) {
-    char error[sizeof(state.lastError)] = "";
-    const Failure failure = updateFromNetwork(state, error, sizeof(error));
-    if (failure == Failure::None) {
-      state.failure = Failure::None;
-      state.failureCount = 0;
-    } else {
-      reportFailure(failure, error);
-    }
+  char error[sizeof(state.lastError)] = "";
+  state.failure = loadConfig(error, sizeof(error));
+  if (state.failure == Failure::None) {
+    state.failure = updateFromNetwork(state, error, sizeof(error));
   }
-  scheduleNextWake();
+  const bool failed = state.failure != Failure::None;
 
-  state.statusShown = false;
   TimeZone zone;
-  if (isScheduled && isClockSet() && state.hasConfig &&
-      TimeZone::parse(state.config.timezone, zone)) {
-    if (isFirstUpdateOfDay(zone, state.lastScheduledUpdate, currentTime())) {
-      state.screen = Screen::DayCurve;
-    }
-    state.lastScheduledUpdate = currentTime();
+  const bool hasSchedule =
+      isClockSet() && state.hasConfig && TimeZone::parse(state.config.timezone, zone);
+  bool isFirstOfDay = false;
+  if (isScheduled && hasSchedule) {
+    const bool isTimer = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER;
+    const uint32_t slot = effectiveTime(isTimer ? state.nextWake : 0, currentTime());
+    isFirstOfDay = isFirstUpdateOfDay(zone, state.lastScheduledUpdate, slot);
+    state.lastScheduledUpdate = slot;
+    if (isFirstOfDay) state.screen = Screen::DayCurve;
   }
+
+  state.failureCount = countFailures(state.failureCount, failed, isScheduled, isFirstOfDay);
+  if (failed) {
+    state.lastErrorAt = isClockSet() ? currentTime() : 0;
+    strlcpy(state.lastError, error, sizeof(state.lastError));
+    LOG("Update failed (%u scheduled ones in a row): %s", state.failureCount, error);
+  }
+  scheduleNextWake(hasSchedule ? &zone : nullptr, isScheduled);
+  state.statusShown = false;
 }
 
 // For all buttons except the rotary press, which starts an update
@@ -127,9 +128,9 @@ static void changeScreen(Button button) {
   }
 }
 
-static void sleepUntilNextWake() {
+[[noreturn]] static void sleepUntilNextWake(uint64_t wakeButtons) {
   const uint32_t now = currentTime();
-  enterDeepSleep(state.nextWake > now ? state.nextWake - now : 0);
+  enterDeepSleep(state.nextWake > now ? state.nextWake - now : 0, wakeButtons);
 }
 
 // A crash or brownout must not become a reboot loop that drains the battery
@@ -147,8 +148,8 @@ static void sleepAfterCrash() {
   // One crash is retried quietly. After the second the old image needs an explanation, but only
   // once, as drawing may be what fails. A low battery cannot afford a refresh.
   if (count == 2 && esp_reset_reason() != ESP_RST_BROWNOUT) renderScreen(true);
-  waitForRelease(kStuckButtonMs);
-  enterDeepSleep(retryDelay(count), true);
+  const bool isStuck = waitForRelease(kStuckButtonMs) == ButtonState::Stuck;
+  enterDeepSleep(retryDelay(count), wakeButtonMask(isStuck), true);
 }
 
 void setup() {
@@ -172,6 +173,7 @@ void setup() {
   uint32_t updatedAt = 0;    // millis()
   uint32_t windowStart = 0;  // of the time for further presses
   uint32_t windowLength = 0;
+  uint32_t buttonStart = 0;  // of the time limit for buttons
 
   while (true) {
     extendAwakeLimit();
@@ -180,14 +182,17 @@ void setup() {
       updateWeather(isScheduled);
       updateDue = false;
       updatedAt = millis();
+      if (isScheduled) buttonStart = updatedAt;
       redraw = true;
     }
 
     // Before drawing, only take what has piled up, so several presses cost one refresh
     const uint32_t elapsed = millis() - windowStart;
     const uint32_t wait = redraw || elapsed >= windowLength ? 0 : windowLength - elapsed;
+    // Without a limit a chattering button would keep the board awake
+    const bool isOverLimit = millis() - buttonStart >= kButtonLimitMs;
     ButtonPress press;
-    if (nextPress(press, wait)) {
+    if (!isOverLimit && nextPress(press, wait)) {
       windowLength = kButtonWindowMs;
       if (press.button != Button::Press) {
         changeScreen(press.button);
@@ -200,11 +205,16 @@ void setup() {
       renderScreen(force);
       redraw = force = false;
       windowStart = millis();
-    } else if (waitForRelease(kStuckButtonMs)) {
-      break;
+    } else {
+      const ButtonState buttons =
+          isOverLimit ? ButtonState::Stuck : waitForRelease(kStuckButtonMs);
+      if (buttons == ButtonState::Pressed) continue;
+      // First the mask, then the queue: a press before the mask is in the queue, a later one finds
+      // its button in the mask and wakes the board
+      const uint64_t wakeButtons = wakeButtonMask(buttons == ButtonState::Stuck);
+      if (isOverLimit || !isPressWaiting()) sleepUntilNextWake(wakeButtons);
     }
   }
-  sleepUntilNextWake();
 }
 
 void loop() {}

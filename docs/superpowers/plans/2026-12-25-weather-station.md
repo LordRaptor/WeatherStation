@@ -35,11 +35,11 @@
 
 **Files:** Modify `platformio.ini`, `.github/workflows/ci.yml`, `include/pins.h`. Create `lib/core/src/core/types.h`.
 
-- [ ] `platformio.ini`: add `env:crowpanel_579_debug` (extends the firmware env, `-DDEBUG=1`) and `env:native` (`platform = native`, `test_framework = unity`, `-std=gnu++17`). ArduinoJson `^7` in both.
-- [ ] CI: run `pio test -e native` and build both firmware environments.
-- [ ] `pins.h`: `kSdPower = 42` (HIGH = on), `kPowerLed = 41`.
-- [ ] `types.h` defines `Config`, `WifiNetwork`, `Forecast`, `HourForecast`, `DayForecast`, `CurrentWeather`; see the file for the exact fields. `sizeof(Config) + sizeof(Forecast) < 4096`.
-- [ ] Verify: both firmware builds succeed. Commit.
+- [x] `platformio.ini`: add `env:crowpanel_579_debug` (extends the firmware env, `-DDEBUG=1`) and `env:native` (`platform = native`, `test_framework = unity`, `-std=gnu++17`). ArduinoJson `^7` in both.
+- [x] CI: run `pio test -e native` and build both firmware environments.
+- [x] `pins.h`: `kSdPower = 42` (HIGH = on), `kPowerLed = 41`.
+- [x] `types.h` defines `Config`, `WifiNetwork`, `Forecast`, `HourForecast`, `DayForecast`, `CurrentWeather`; see the file for the exact fields. `sizeof(Config) + sizeof(Forecast) < 4096`.
+- [x] Verify: both firmware builds succeed. Commit.
 
 ### Task 2: Time zone, configuration, schedule
 
@@ -62,10 +62,10 @@ uint32_t nextUpdate(const Config&, const TimeZone&, uint32_t now, uint8_t consec
 bool isFirstUpdateOfDay(const TimeZone&, uint32_t previousUpdate, uint32_t now);  // previous 0 = true
 ```
 
-- [ ] Time zone tests: Berlin summer/winter offsets on both sides of both 2026 changeovers (2026-03-29 01:00 UTC, 2026-10-25 01:00 UTC); New York `EST5EDT,M3.2.0,M11.1.0`; southern hemisphere `AEST-10AEDT,M10.1.0,M4.1.0/3`; `<+0530>-5:30`; `UTC0`; rejects empty, `Europe/Berlin`, trailing garbage; `toUtc` round trip and month overflow.
-- [ ] Config tests: `config.example.json` content; defaults; BOM; coordinates override name; open network; `hidden`; errors for missing wifi, location and timezone, bad JSON, bad time `25:00`, interval below 15, last before first, password shorter than 8, more than 8 networks, more than 3 NTP servers, coordinates out of range, over-long strings. One test asserts the password never appears in `error`.
-- [ ] Schedule tests (Berlin, defaults): 07:00:30 → 08:00; 06:58 → 08:00 (slot under 10 minutes away is skipped); 23:00:30 → 06:00 next day; 03:00 → 06:00; failure 1 → +10 min; failure 2 → +20 min, never later than the next regular slot; failure 3 → regular; failure 1 at 22:55 → 06:00 next day unless the retry is still inside the window; the night of each changeover still gives 06:00 local.
-- [ ] Red, green for each module.
+- [x] Time zone tests: Berlin summer/winter offsets on both sides of both 2026 changeovers (2026-03-29 01:00 UTC, 2026-10-25 01:00 UTC); New York `EST5EDT,M3.2.0,M11.1.0`; southern hemisphere `AEST-10AEDT,M10.1.0,M4.1.0/3`; `<+0530>-5:30`; `UTC0`; rejects empty, `Europe/Berlin`, trailing garbage; `toUtc` round trip and month overflow.
+- [x] Config tests: `config.example.json` content; defaults; BOM; coordinates override name; open network; `hidden`; errors for missing wifi, location and timezone, bad JSON, bad time `25:00`, interval below 15, last before first, password shorter than 8, more than 8 networks, more than 3 NTP servers, coordinates out of range, over-long strings. One test asserts the password never appears in `error`.
+- [x] Schedule tests (Berlin, defaults): 07:00:30 → 08:00; 06:58 → 08:00 (slot under 10 minutes away is skipped); 23:00:30 → 06:00 next day; 03:00 → 06:00; failure 1 → +10 min; failure 2 → +20 min, never later than the next regular slot; failure 3 → regular; failure 1 at 22:55 → 06:00 next day unless the retry is still inside the window; the night of each changeover still gives 06:00 local.
+- [x] Red, green for each module.
 
 ### Task 3: Weather data and view models
 
@@ -101,9 +101,9 @@ struct WeatherView {
 bool buildWeatherView(const Forecast&, const Config&, const TimeZone&, uint32_t now, bool lastFetchFailed, WeatherView& out);  // false = data does not cover the shown day or now
 ```
 
-- [ ] Parser tests with a real recorded Berlin response as fixture, plus: null rain probability → 0; null temperature, truncated JSON, HTML and API error JSON → false with `out` unchanged; geocoding "München", empty result → `NotFound`.
-- [ ] View tests: every rule in the spec's "Rules", "Today and tomorrow" and "Failures" sections, each with its own named test; 19:59 vs 20:00; rounding of negative temperatures; `offline` needs both a failed fetch and data older than 2 hours; "now" from the hourly data once older than 2 hours; data from yesterday still shows today; six-day-old data → false; a changeover day.
-- [ ] Red, green.
+- [x] Parser tests with a real recorded Berlin response as fixture, plus: null rain probability → 0; null temperature, truncated JSON, HTML and API error JSON → false with `out` unchanged; geocoding "München", empty result → `NotFound`.
+- [x] View tests: every rule in the spec's "Rules", "Today and tomorrow" and "Failures" sections, each with its own named test; 19:59 vs 20:00; rounding of negative temperatures; `offline` needs both a failed fetch and data older than 2 hours; "now" from the hourly data once older than 2 hours; data from yesterday still shows today; six-day-old data → false; a changeover day.
+- [x] Red, green.
 
 ### Task 4: Canvas, fonts, icons, screens
 
@@ -127,10 +127,10 @@ void drawStatus(Canvas&, const StatusView&);
 void drawMessage(Canvas&, const MessageView&);
 ```
 
-- [ ] Fonts: an open-licensed Arial-like face (Arimo or Liberation Sans), regular and bold, only the sizes used, Latin-1 plus replacement glyph; licence file next to the generated code. UTF-8 decoding in text drawing.
-- [ ] Layout follows the reference PNG and the spec's "Screens" section. No credit on the display.
-- [ ] Tests write PBM files to `.pio/previews/` for: both views today, tomorrow, offline, extreme cold ("-12°", "-12° / -18°"), heat ("38°"), 100% rain; status with "München, Germany"; messages with the longest texts. Assertions: text extents of neighbouring blocks do not overlap at the extremes, nothing is clipped, canvas edges are blank.
-- [ ] Inspect every preview as an image and fix what looks wrong.
+- [x] Fonts: an open-licensed Arial-like face (Arimo or Liberation Sans), regular and bold, only the sizes used, Latin-1 plus replacement glyph; licence file next to the generated code. UTF-8 decoding in text drawing.
+- [x] Layout follows the reference PNG and the spec's "Screens" section. No credit on the display.
+- [x] Tests write PBM files to `.pio/previews/` for: both views today, tomorrow, offline, extreme cold ("-12°", "-12° / -18°"), heat ("38°"), 100% rain; status with "München, Germany"; messages with the longest texts. Assertions: text extents of neighbouring blocks do not overlap at the extremes, nothing is clipped, canvas edges are blank.
+- [x] Inspect every preview as an image and fix what looks wrong.
 
 ### Task 5: Device layer and wake handler
 
@@ -138,38 +138,38 @@ void drawMessage(Canvas&, const MessageView&);
 
 **Consumes:** everything above.
 
-- [ ] `state`: one `RTC_DATA_ATTR` struct with magic/version: config, forecast, view, last network, resolved place and its name, timestamps, failure count, last error.
-- [ ] `sd_config`: power on, mount on HSPI at 20 MHz with a 4 MHz fallback, read at most 16 KB, unmount, power off. Distinguish no card, no file and invalid content.
-- [ ] `network`: last network, then scan and file order, then hidden ones; 10 s each; per network NTP (5 s), geocoding if needed, forecast; next network on connection failure or a non-API body; no switch on 429/5xx. HTTPS with the CA bundle, HTTP/1.0, 10 s timeout. `Date` header as clock fallback. Radio off afterwards.
-- [ ] `panel`: GPIO7 on, push the canvas, full refresh for updates, hibernate.
-- [ ] `power`: LED off, SD off, pad holds, wait for button release (a button stuck for 10 s is left out of the wake mask), timer plus EXT1 any-low wake, awake time logged.
-- [ ] `main`: the spec's wake table, 5 s window for further presses, first update of the day resets to view A.
-- [ ] Verify on the board (debug build, COM4): missing config shows the message, no reset loops, sleeps and wakes by timer.
+- [x] `state`: one `RTC_DATA_ATTR` struct with magic/version: config, forecast, view, last network, resolved place and its name, timestamps, failure count, last error.
+- [x] `sd_config`: power on, mount on HSPI at 20 MHz with a 4 MHz fallback, read at most 16 KB, unmount, power off. Distinguish no card, no file and invalid content.
+- [x] `network`: last network, then scan and file order, then hidden ones; 10 s each; per network NTP (5 s), geocoding if needed, forecast; next network on connection failure or a non-API body; no switch on 429/5xx. HTTPS with the CA bundle, HTTP/1.0, 10 s timeout. `Date` header as clock fallback. Radio off afterwards.
+- [x] `panel`: GPIO7 on, push the canvas, full refresh for updates, hibernate.
+- [x] `power`: LED off, SD off, pad holds, wait for button release (a button stuck for 10 s is left out of the wake mask), timer plus EXT1 any-low wake, awake time logged.
+- [x] `main`: the spec's wake table, 5 s window for further presses, first update of the day resets to view A.
+- [x] Verify on the board (debug build, COM4): missing config shows the message, no reset loops, sleeps and wakes by timer.
 
 ### Task 6: Documentation
 
 **Files:** Modify `README.md`, `CLAUDE.md`.
 
-- [ ] README: SD card setup, config reference with common time zone strings, buttons, debug build, tests, battery connector and polarity, Open-Meteo credit and font licence. CLAUDE.md: SD config replaces `secrets.h`, `DEBUG`, native tests, GPIO42, module layout.
+- [x] README: SD card setup, config reference with common time zone strings, buttons, debug build, tests, battery connector and polarity, Open-Meteo credit and font licence. CLAUDE.md: SD config replaces `secrets.h`, `DEBUG`, native tests, GPIO42, module layout.
 
 ### Task 7: End-to-end check and merge
 
-- [ ] With the owner's config on the card: real fetch, second fetch after timer wake, NTP sync, memory headroom, awake time.
+- [x] With the owner's config on the card: real fetch, second fetch after timer wake, NTP sync, memory headroom, awake time.
 - [ ] Fresh reviewer on the whole branch; fix confirmed findings; merge through PRs with green CI.
 
-## Progress (paused 2026-12-25)
+## Progress
 
 Tasks 1 to 6 are done, plus the owner's logo on the status screen. The code runs on the board with the
-owner's config. An independent review found the points below. Fix them (test first in `lib/core`), then
-repeat the board check, open the PR, merge with green CI.
+owner's config. An independent review found the points below.
 
-- [ ] 1. An early timer wake (NTP says 19:59:45) shows today, skips the 20:00 slot and switches to tomorrow at 21:00. If the slot that caused the wake is under 10 minutes ahead, use the slot time as "now" for the view, `nextUpdate` and first update of the day. Also, `nextUpdate` must not skip a near slot when `showTomorrowFrom` lies in (now, slot].
-- [ ] 2. With NTP blocked, the `Date` header is used only while the clock is unset, so the clock drifts for months. Use it whenever NTP failed. Reject a forecast that does not cover the current time before it replaces the stored one.
-- [ ] 3. `failureCount` carries over from evening to morning and counts manual presses. Reset it at the first scheduled update of the day; a failed manual fetch does not count and keeps the planned wake.
-- [ ] 4. Data can be almost 3 hours old without the offline label. After a failed fetch, judge the age at the next planned wake.
-- [ ] 5. A chattering button keeps the board awake without limit. Cap button time at 2 minutes per wake, then sleep without that button.
-- [ ] 6. Lost presses: `src/buttons.cpp` drops a press if the pin has bounced back HIGH when the first edge is handled; `src/power.cpp` treats a press just before sleep as a stuck button.
-- [ ] README: without a clock or after a crash, retries also run at night.
-- [ ] Board: measure clock drift over a sleep, confirm the release build is silent on serial.
-- [ ] Owner: try all five buttons, including rotary down from sleep; check the evening switch and the first morning update.
+- [x] 1. An early timer wake (NTP says 19:59:45) shows today, skips the 20:00 slot and switches to tomorrow at 21:00. If the slot that caused the wake is under 10 minutes ahead, use the slot time as "now" for the view, `nextUpdate` and first update of the day. Also, `nextUpdate` must not skip a near slot when `showTomorrowFrom` lies in (now, slot].
+- [x] 2. With NTP blocked, the `Date` header is used only while the clock is unset, so the clock drifts for months. Use it whenever NTP failed. Reject a forecast that does not cover the current time before it replaces the stored one.
+- [x] 3. `failureCount` carries over from evening to morning and counts manual presses. Reset it at the first scheduled update of the day; a failed manual fetch does not count and keeps the planned wake.
+- [x] 4. Data can be almost 3 hours old without the offline label. After a failed fetch, judge the age at the next planned wake.
+- [x] 5. A chattering button keeps the board awake without limit. Cap button time at 2 minutes per wake, then sleep without that button.
+- [x] 6. Lost presses: `src/buttons.cpp` drops a press if the pin has bounced back HIGH when the first edge is handled; `src/power.cpp` treats a press just before sleep as a stuck button.
+- [x] README: without a clock or after a crash, retries also run at night.
+- [x] Board: clock drift measured (12 ms slow in 23 minutes, so NTP now syncs once a day); release build silent on serial.
+- [x] Owner: all five buttons work, awake and from sleep.
+- [ ] Owner: check the evening switch and the first morning update.
 - [ ] Once there is a battery: measure the sleep current.

@@ -6,7 +6,8 @@
 #include "core/open_meteo.h"
 #include "fixtures.h"
 
-static constexpr uint32_t kFetchedAt = 1798193760;
+static constexpr uint32_t kFirstHour = 1798153200;  // of all forecasts here
+static constexpr uint32_t kFetchedAt = kFirstHour + 60;
 
 void setUp() {}
 void tearDown() {}
@@ -17,16 +18,16 @@ static std::string replaced(std::string text, const std::string& from, const std
   return text.replace(position, from.size(), to);
 }
 
-static bool parse(const std::string& json, Forecast& out) {
-  return parseForecast(json.data(), json.size(), kFetchedAt, out);
+static bool parse(const std::string& json, Forecast& out, uint32_t fetchedAt = kFetchedAt) {
+  return parseForecast(json.data(), json.size(), fetchedAt, out);
 }
 
-static void assertForecastRejected(const std::string& json) {
+static void assertForecastRejected(const std::string& json, uint32_t fetchedAt = kFetchedAt) {
   Forecast forecast;
   memset(&forecast, 0x5A, sizeof(forecast));
   Forecast before;
   memcpy(&before, &forecast, sizeof(forecast));
-  TEST_ASSERT_FALSE(parse(json, forecast));
+  TEST_ASSERT_FALSE(parse(json, forecast, fetchedAt));
   TEST_ASSERT_EQUAL_MEMORY(&before, &forecast, sizeof(forecast));
 }
 
@@ -260,6 +261,15 @@ static void test_forecast_rejects_implausible_values() {
   assertForecastRejected(replaced(kSmallForecast, "[-0.4]", "[\"-0.4\"]"));
 }
 
+static void test_forecast_rejects_data_that_does_not_cover_the_fetch_time() {
+  assertForecastRejected(kThreeHours, kFirstHour - 1);
+  assertForecastRejected(kThreeHours, kFirstHour + 3 * 3600);
+  assertForecastRejected(kBerlinForecast, kFirstHour + 90 * 86400);
+  Forecast forecast{};
+  TEST_ASSERT_TRUE(parse(kThreeHours, forecast, kFirstHour));
+  TEST_ASSERT_TRUE(parse(kThreeHours, forecast, kFirstHour + 3 * 3600 - 1));
+}
+
 static void test_forecast_rejects_api_error() { assertForecastRejected(kApiError); }
 
 static void test_forecast_rejects_html_from_a_login_page() {
@@ -334,6 +344,7 @@ int main() {
   RUN_TEST(test_forecast_rejects_hours_with_a_gap);
   RUN_TEST(test_forecast_rejects_days_out_of_order);
   RUN_TEST(test_forecast_rejects_implausible_values);
+  RUN_TEST(test_forecast_rejects_data_that_does_not_cover_the_fetch_time);
   RUN_TEST(test_forecast_rejects_api_error);
   RUN_TEST(test_forecast_rejects_html_from_a_login_page);
   RUN_TEST(test_place_reads_the_recorded_munich_response);

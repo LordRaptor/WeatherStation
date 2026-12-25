@@ -140,7 +140,7 @@ Icon iconFor(uint8_t weatherCode, bool isDay) {
 }
 
 bool buildWeatherView(const Forecast& forecast, const Config& config, const TimeZone& zone,
-                      uint32_t now, bool lastFetchFailed, WeatherView& out) {
+                      uint32_t now, uint32_t nextUpdate, bool lastFetchFailed, WeatherView& out) {
   if (forecast.fetchedAt == 0) return false;
   const int currentHour = findHour(forecast, now);
   if (currentHour < 0) return false;
@@ -194,7 +194,8 @@ bool buildWeatherView(const Forecast& forecast, const Config& config, const Time
   view.high = toDegrees(forecast.days[shownDay].high);
   view.low = toDegrees(forecast.days[shownDay].low);
 
-  view.offline = lastFetchFailed && isStale;
+  const uint32_t shownUntil = std::max(now, nextUpdate);
+  view.offline = lastFetchFailed && shownUntil > forecast.fetchedAt + kMaxCurrentAge;
   const CivilTime fetched = zone.toLocal(forecast.fetchedAt);
   if (view.offline) {
     snprintf(view.updated, sizeof(view.updated), "Offline, data from %s %02u:%02u",
