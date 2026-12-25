@@ -233,7 +233,7 @@ void drawChart(Canvas& canvas, int lineTop, const WeatherView& view) {
       canvas.drawText(fonts::kBold18, hourX(i), kAxisY + 18, text, Align::Center);
     }
   }
-  snprintf(text, sizeof(text), "Chance of rain: max %d%%, dots = 100%%", maxRain);
+  snprintf(text, sizeof(text), "Chance of rain: max %d%%", maxRain);
   canvas.drawText(fonts::kBold16, kMainLeft, 263, text);
 }
 
