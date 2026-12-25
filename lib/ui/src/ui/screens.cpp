@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <initializer_list>
 
@@ -93,6 +94,7 @@ constexpr int kBarWidth = 14;
 constexpr int kAxisY = 226;
 constexpr int kFullBar = 50;  // height of 100%
 constexpr int kLineBottom = 158;
+constexpr int kOutline = 2;  // of the hollow bars for past hours
 
 int hourX(int index) { return kMainLeft + kBarWidth / 2 + index * kHourWidth; }
 
@@ -130,6 +132,7 @@ void drawPointLabel(Canvas& canvas, int x, int lineY, int temperature) {
   }
 }
 
+// Past hours are dotted and hollow, so that the eye goes to what is still ahead.
 void drawChart(Canvas& canvas, int lineTop, const WeatherView& view) {
   const int16_t* temperatures = view.hourTemperatures;
   const int maxIndex = std::max_element(temperatures, temperatures + kChartHours) - temperatures;
@@ -148,17 +151,26 @@ void drawChart(Canvas& canvas, int lineTop, const WeatherView& view) {
     const int left = hourX(i) - kBarWidth / 2;
     const int height = (rain * kFullBar + 50) / 100;
     canvas.fillRect({left, kAxisY - height, left + kBarWidth, kAxisY});
+    if (i < view.currentHourIndex && height > 2 * kOutline) {
+      canvas.fillRect({left + kOutline, kAxisY - height + kOutline, left + kBarWidth - kOutline,
+                       kAxisY},
+                      false);
+    }
   }
   canvas.fillRect({kMainLeft, kAxisY, kChartRight, kAxisY + 2});
 
   for (int i = 0; i + 1 < kChartHours; ++i) {
-    canvas.drawLine(hourX(i), lineY(i), hourX(i + 1), lineY(i + 1), 4);
-  }
-  if (view.currentHourIndex >= 0 && view.currentHourIndex < kChartHours) {
-    const int x = hourX(view.currentHourIndex);
-    const int y = static_cast<int>(lineY(view.currentHourIndex));
-    canvas.fillRect({x - 1, y, x + 1, kAxisY});
-    canvas.drawLine(x, y, x, y, 13);
+    if (i >= view.currentHourIndex) {
+      canvas.drawLine(hourX(i), lineY(i), hourX(i + 1), lineY(i + 1), 4);
+      continue;
+    }
+    constexpr int kDots = 3;
+    for (int dot = 0; dot < kDots; ++dot) {
+      const float part = (dot + 0.5f) / kDots;
+      const float x = hourX(i) + kHourWidth * part;
+      const float y = lineY(i) + (lineY(i + 1) - lineY(i)) * part;
+      canvas.drawLine(x, y, x, y, 3);
+    }
   }
 
   const auto label = [&](int index) {
@@ -171,9 +183,14 @@ void drawChart(Canvas& canvas, int lineTop, const WeatherView& view) {
   if (temperatures[minIndex] < std::min(temperatures[0], temperatures[last])) label(minIndex);
 
   char text[40];
-  for (int i = 0; i < kChartHours; i += 3) {
+  const bool hasCurrent = view.currentHourIndex >= 0 && view.currentHourIndex < kChartHours;
+  for (int i = 0; i < kChartHours; ++i) {
     snprintf(text, sizeof(text), "%d", kChartFirstHour + i);
-    canvas.drawText(fonts::kBold18, hourX(i), kAxisY + 18, text, Align::Center);
+    if (i == view.currentHourIndex) {
+      canvas.drawInvertedText(fonts::kBold16, hourX(i), kAxisY + 18, text, Align::Center);
+    } else if (i % 3 == 0 && !(hasCurrent && std::abs(i - view.currentHourIndex) == 1)) {
+      canvas.drawText(fonts::kBold18, hourX(i), kAxisY + 18, text, Align::Center);
+    }
   }
   snprintf(text, sizeof(text), "Bars: chance of rain, max %d%%", maxRain);
   canvas.drawText(fonts::kBold16, kMainLeft, 263, text);

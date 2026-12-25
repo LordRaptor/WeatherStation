@@ -271,11 +271,68 @@ void test_today() { checkBoth("today", todayView()); }
 
 void test_today_at_every_hour() {
   WeatherView view = todayView();
-  for (int i = 0; i < kChartHours; ++i) {
+  for (int i = -1; i <= kChartHours; ++i) {
     view.currentHourIndex = i;
     boxes.clear();
     drawDayCurve(canvas, view);
     checkLayout("a-hour-sweep, hour " + std::to_string(i));
+  }
+}
+
+// Pixels of the bar for one hour, without its outline
+int barInk(int index) {
+  const int left = 256 + index * 20;
+  return blackPixels({left + 2, 214, left + 12, 226});
+}
+
+void test_past_hours_are_faded() {
+  WeatherView view = todayView();
+  for (uint8_t& rain : view.hourRain) rain = 80;
+  view.currentHourIndex = 5;
+  boxes.clear();
+  drawDayCurve(canvas, view);
+  for (int i = 0; i < 5; ++i) TEST_ASSERT_EQUAL(0, barInk(i));
+  for (int i = 5; i < kChartHours; ++i) TEST_ASSERT_EQUAL(120, barInk(i));
+
+  view.currentHourIndex = kChartHours;
+  drawDayCurve(canvas, view);
+  for (int i = 0; i < kChartHours; ++i) TEST_ASSERT_EQUAL(0, barInk(i));
+
+  view.currentHourIndex = -1;
+  drawDayCurve(canvas, view);
+  for (int i = 0; i < kChartHours; ++i) TEST_ASSERT_EQUAL(120, barInk(i));
+}
+
+// Only the box of inverted text has black corners.
+int highlightedHours() {
+  int count = 0;
+  for (const Box& box : boxes) {
+    const bool isPlate =
+        canvas.isBlack(box.left, box.top) && canvas.isBlack(box.right - 1, box.bottom - 1);
+    if (box.top > 226 && box.top < 240 && isPlate) ++count;
+  }
+  return count;
+}
+
+void test_current_hour_is_highlighted_on_the_axis() {
+  WeatherView view = todayView();
+  for (int i = -1; i <= kChartHours; ++i) {
+    view.currentHourIndex = i;
+    boxes.clear();
+    drawDayCurve(canvas, view);
+    TEST_ASSERT_EQUAL(i >= 0 && i < kChartHours ? 1 : 0, highlightedHours());
+  }
+}
+
+void test_axis_keeps_its_ends_outside_the_chart_hours() {
+  WeatherView view = todayView();
+  for (int i : {-1, static_cast<int>(kChartHours)}) {
+    view.currentHourIndex = i;
+    boxes.clear();
+    drawDayCurve(canvas, view);
+    int labels = 0;
+    for (const Box& box : boxes) labels += box.top > 226 && box.bottom < 250 && box.left > 250 && box.right < 580;
+    TEST_ASSERT_EQUAL(6, labels);  // 7, 10, 13, 16, 19, 22
   }
 }
 
@@ -295,7 +352,7 @@ void test_random_days() {
       view.hourRain[i] = random(0, 100);
       temperature += random(-maxStep, maxStep);
     }
-    view.currentHourIndex = view.tomorrow ? -1 : random(-1, kChartHours - 1);
+    view.currentHourIndex = view.tomorrow ? -1 : random(-1, kChartHours);
     view.temperature = random(-29, 45);
     view.feelsLike = random(-39, 50);
     view.high = random(-9, 45);
@@ -526,6 +583,9 @@ int main() {
   RUN_TEST(test_icons);
   RUN_TEST(test_today);
   RUN_TEST(test_today_at_every_hour);
+  RUN_TEST(test_past_hours_are_faded);
+  RUN_TEST(test_axis_keeps_its_ends_outside_the_chart_hours);
+  RUN_TEST(test_current_hour_is_highlighted_on_the_axis);
   RUN_TEST(test_random_days);
   RUN_TEST(test_afternoon);
   RUN_TEST(test_tomorrow);

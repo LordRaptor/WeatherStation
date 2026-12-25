@@ -213,8 +213,8 @@ static void test_chart_marker_follows_the_current_hour() {
   config.showTomorrowFrom = 23 * 60 + 59;
   TEST_ASSERT_TRUE(build(at(22, 59)));
   TEST_ASSERT_EQUAL_INT8(15, view.currentHourIndex);
-  TEST_ASSERT_TRUE(build(at(23)));
-  TEST_ASSERT_EQUAL_INT8(-1, view.currentHourIndex);
+  TEST_ASSERT_TRUE(build(at(23)));  // the whole chart is in the past
+  TEST_ASSERT_EQUAL_INT8(kChartHours, view.currentHourIndex);
 }
 
 static void test_chart_has_no_marker_for_tomorrow() {
