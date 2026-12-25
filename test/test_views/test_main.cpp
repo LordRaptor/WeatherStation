@@ -73,18 +73,42 @@ static void test_icon_for_every_wmo_code() {
     uint8_t code;
     Icon icon;
   } cases[] = {
-      {0, Icon::Clear},    {1, Icon::Clear},    {2, Icon::PartlyCloudy}, {3, Icon::Overcast},
-      {45, Icon::Fog},     {48, Icon::Fog},     {51, Icon::Drizzle},     {53, Icon::Drizzle},
-      {55, Icon::Drizzle}, {56, Icon::Drizzle}, {57, Icon::Drizzle},     {61, Icon::Rain},
-      {63, Icon::Rain},    {65, Icon::Rain},    {66, Icon::Rain},        {67, Icon::Rain},
-      {71, Icon::Snow},    {73, Icon::Snow},    {75, Icon::Snow},        {77, Icon::Snow},
-      {80, Icon::Rain},    {81, Icon::Rain},    {82, Icon::Rain},        {85, Icon::Snow},
-      {86, Icon::Snow},    {95, Icon::Thunder}, {96, Icon::Thunder},     {99, Icon::Thunder},
+      {0, Icon::Clear},
+      {1, Icon::Clear},
+      {2, Icon::PartlyCloudy},
+      {3, Icon::Overcast},
+      {45, Icon::Fog},
+      {48, Icon::Fog},
+      {51, Icon::Drizzle},
+      {53, Icon::Drizzle},
+      {55, Icon::Drizzle},
+      {56, Icon::FreezingRain},
+      {57, Icon::FreezingRain},
+      {61, Icon::Rain},
+      {63, Icon::Rain},
+      {65, Icon::HeavyRain},
+      {66, Icon::FreezingRain},
+      {67, Icon::FreezingRain},
+      {71, Icon::Snow},
+      {73, Icon::Snow},
+      {75, Icon::HeavySnow},
+      {77, Icon::Snow},
+      {80, Icon::Showers},
+      {81, Icon::Showers},
+      {82, Icon::HeavyRain},
+      {85, Icon::Snow},
+      {86, Icon::HeavySnow},
+      {95, Icon::Thunder},
+      {96, Icon::Hail},
+      {99, Icon::Hail},
   };
   for (const auto& entry : cases) assertIcon(entry.icon, iconFor(entry.code));
 }
 
-static void test_icon_night_versions_only_for_clear_and_partly_cloudy() {
+static void test_icon_night_versions_where_the_sun_would_show() {
+  assertIcon(Icon::ShowersNight, iconFor(80, false));
+  assertIcon(Icon::ShowersNight, iconFor(81, false));
+  assertIcon(Icon::HeavyRain, iconFor(82, false));
   assertIcon(Icon::ClearNight, iconFor(0, false));
   assertIcon(Icon::ClearNight, iconFor(1, false));
   assertIcon(Icon::PartlyCloudyNight, iconFor(2, false));
@@ -265,6 +289,43 @@ static void test_chart_has_no_marker_for_tomorrow() {
   TEST_ASSERT_EQUAL_INT8(-1, view.currentHourIndex);
 }
 
+static void test_heavy_snow_is_called_snow() {
+  setRain(15, 18, 80, 75);
+  TEST_ASSERT_TRUE(build(at(7)));
+  TEST_ASSERT_EQUAL_STRING("Snow from 15:00", view.rainLine);
+}
+
+// --- Freezing rain: dangerous, so nothing may hide it ---
+
+static void test_freezing_rain_line() {
+  setRain(15, 18, 80, 66);
+  TEST_ASSERT_TRUE(build(at(7)));
+  TEST_ASSERT_EQUAL_STRING("Freezing rain from 15:00", view.rainLine);
+  TEST_ASSERT_TRUE(build(at(15)));
+  TEST_ASSERT_EQUAL_STRING("Freezing rain until 18:00", view.rainLine);
+}
+
+static void test_freezing_rain_comes_before_other_rain_in_the_line() {
+  setRain(9, 20);
+  setRain(16, 18, 80, 56);
+  TEST_ASSERT_TRUE(build(at(10)));
+  TEST_ASSERT_EQUAL_STRING("Freezing rain from 16:00", view.rainLine);
+  TEST_ASSERT_TRUE(build(at(18)));  // over
+  TEST_ASSERT_EQUAL_STRING("Rain until 20:00", view.rainLine);
+}
+
+static void test_freezing_rain_wins_in_parts_and_days() {
+  setRain(14, 17, 80, 95);
+  setRain(15, 16, 80, 67);
+  setRain(24 + 3, 24 + 4, 80, 66);
+  forecast.days[1].weatherCode = 75;
+  forecast.days[2].weatherCode = 75;
+  TEST_ASSERT_TRUE(build(at(7)));
+  assertIcon(Icon::FreezingRain, view.parts[2].icon);
+  assertIcon(Icon::FreezingRain, view.days[0].icon);
+  assertIcon(Icon::HeavySnow, view.days[1].icon);
+}
+
 // --- Rain line ---
 
 static void test_rain_line_no_rain() {
@@ -376,7 +437,7 @@ static void test_parts_show_the_most_severe_icon() {
   forecast.hours[19].weatherCode = 45;
   forecast.hours[20].weatherCode = 51;
   TEST_ASSERT_TRUE(build(at(7)));
-  assertIcon(Icon::Snow, view.parts[0].icon);
+  assertIcon(Icon::HeavySnow, view.parts[0].icon);
   assertIcon(Icon::Thunder, view.parts[1].icon);
   assertIcon(Icon::PartlyCloudy, view.parts[2].icon);
   assertIcon(Icon::Drizzle, view.parts[3].icon);
@@ -669,7 +730,7 @@ static void test_rain_line_from_an_api_response_names_the_hour_the_rain_starts()
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_icon_for_every_wmo_code);
-  RUN_TEST(test_icon_night_versions_only_for_clear_and_partly_cloudy);
+  RUN_TEST(test_icon_night_versions_where_the_sun_would_show);
   RUN_TEST(test_icon_unknown_code_is_overcast);
   RUN_TEST(test_today_shows_date_without_heading);
   RUN_TEST(test_today_is_shown_until_one_minute_before_the_switch);
@@ -690,6 +751,10 @@ int main() {
   RUN_TEST(test_chart_covers_07_to_22);
   RUN_TEST(test_chart_marker_follows_the_current_hour);
   RUN_TEST(test_chart_has_no_marker_for_tomorrow);
+  RUN_TEST(test_heavy_snow_is_called_snow);
+  RUN_TEST(test_freezing_rain_line);
+  RUN_TEST(test_freezing_rain_comes_before_other_rain_in_the_line);
+  RUN_TEST(test_freezing_rain_wins_in_parts_and_days);
   RUN_TEST(test_rain_line_no_rain);
   RUN_TEST(test_rain_line_from_the_first_wet_hour);
   RUN_TEST(test_rain_line_wet_means_at_least_50_percent);

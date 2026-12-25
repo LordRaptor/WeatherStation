@@ -14,11 +14,17 @@ enum class Icon : uint8_t {
   Overcast,
   Fog,
   Drizzle,
+  Showers,
   Rain,
+  HeavyRain,
   Snow,
+  HeavySnow,
   Thunder,
+  Hail,
+  FreezingRain,  // the most dangerous one
   ClearNight,
-  PartlyCloudyNight
+  PartlyCloudyNight,
+  ShowersNight
 };
 
 Icon iconFor(uint8_t weatherCode, bool isDay = true);

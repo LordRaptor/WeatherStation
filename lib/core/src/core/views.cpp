@@ -55,10 +55,36 @@ int findHour(const Forecast& forecast, uint32_t utc) {
   return index < forecast.hourCount ? static_cast<int>(index) : -1;
 }
 
-// Considers the hours from index `first` to index `last` inclusive.
+const char* rainKind(uint8_t weatherCode) {
+  const Icon icon = iconFor(weatherCode);
+  if (icon == Icon::FreezingRain) return "Freezing rain";
+  return icon == Icon::Snow || icon == Icon::HeavySnow ? "Snow" : "Rain";
+}
+
+// The daily weather code can hide freezing rain behind snow or a thunderstorm.
+bool hasFreezingRain(const Forecast& forecast, const TimeZone& zone, const CivilTime& date) {
+  const uint32_t end = zone.toUtc(date.year, date.month, date.day + 1, 0);
+  for (uint32_t utc = zone.toUtc(date.year, date.month, date.day, 0); utc < end;
+       utc += kSecondsPerHour) {
+    const int index = findHour(forecast, utc);
+    if (index >= 0 && iconFor(forecast.hours[index].weatherCode) == Icon::FreezingRain) return true;
+  }
+  return false;
+}
+
+// Considers the hours from index `first` to index `last` inclusive. Freezing rain comes before any
+// other rain.
 void writeRainLine(const Forecast& forecast, const TimeZone& zone, int first, int last,
                    bool startsNow, WeatherView& view) {
-  const auto isWet = [&](int i) { return forecast.hours[i].rainProbability >= kWetProbability; };
+  const auto isFreezing = [&](int i) {
+    return forecast.hours[i].rainProbability >= kWetProbability &&
+           iconFor(forecast.hours[i].weatherCode) == Icon::FreezingRain;
+  };
+  bool freezing = false;
+  for (int i = first; i <= last; ++i) freezing = freezing || isFreezing(i);
+  const auto isWet = [&](int i) {
+    return freezing ? isFreezing(i) : forecast.hours[i].rainProbability >= kWetProbability;
+  };
   const auto hourOf = [&](int i) {
     return static_cast<unsigned>(zone.toLocal(forecast.firstHour + i * kSecondsPerHour).hour);
   };
@@ -70,7 +96,7 @@ void writeRainLine(const Forecast& forecast, const TimeZone& zone, int first, in
     return;
   }
 
-  const char* kind = iconFor(forecast.hours[wet].weatherCode) == Icon::Snow ? "Snow" : "Rain";
+  const char* kind = rainKind(forecast.hours[wet].weatherCode);
   if (!startsNow || wet > first) {
     snprintf(view.rainLine, sizeof(view.rainLine), "%s from %02u:00", kind, hourOf(wet));
     return;
@@ -112,29 +138,34 @@ Icon iconFor(uint8_t weatherCode, bool isDay) {
     case 51:
     case 53:
     case 55:
+      return Icon::Drizzle;
     case 56:
     case 57:
-      return Icon::Drizzle;
-    case 61:
-    case 63:
-    case 65:
     case 66:
     case 67:
-    case 80:
-    case 81:
-    case 82:
+      return Icon::FreezingRain;
+    case 61:
+    case 63:
       return Icon::Rain;
+    case 65:
+    case 82:
+      return Icon::HeavyRain;
     case 71:
     case 73:
-    case 75:
     case 77:
     case 85:
-    case 86:
       return Icon::Snow;
+    case 75:
+    case 86:
+      return Icon::HeavySnow;
+    case 80:
+    case 81:
+      return isDay ? Icon::Showers : Icon::ShowersNight;
     case 95:
+      return Icon::Thunder;
     case 96:
     case 99:
-      return Icon::Thunder;
+      return Icon::Hail;
     default:
       return Icon::Overcast;
   }
@@ -246,8 +277,10 @@ bool buildWeatherView(const Forecast& forecast, const Config& config, const Time
   for (int i = shownDay + 1; i < forecast.dayCount && view.dayCount < kMaxColumns; ++i) {
     const DayForecast& day = forecast.days[i];
     DayColumn& column = view.days[view.dayCount++];
-    snprintf(column.label, sizeof(column.label), "%s", kWeekdays[dateOf(zone, day).weekday]);
-    column.icon = iconFor(day.weatherCode);
+    const CivilTime date = dateOf(zone, day);
+    snprintf(column.label, sizeof(column.label), "%s", kWeekdays[date.weekday]);
+    column.icon =
+        hasFreezingRain(forecast, zone, date) ? Icon::FreezingRain : iconFor(day.weatherCode);
     column.high = toDegrees(day.high);
     column.low = toDegrees(day.low);
   }

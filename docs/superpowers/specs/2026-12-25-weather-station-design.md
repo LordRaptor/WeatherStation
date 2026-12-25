@@ -193,11 +193,13 @@ Rules **(call)**:
 
 - Rain line: a wet hour has at least 50% rain probability. Consider the rest of the day shown, up to
   22h. Text: "Rain from 15:00", "Rain until 11:00" if it is wet now, or "No rain expected". Say
-  "Snow" when the weather code of the first wet hour is snow.
+  "Snow" when the weather code of the first wet hour is snow. Freezing rain or drizzle comes before
+  other rain: "Freezing rain from 16:00".
 - Parts of the day: Morning 06-11, Midday 11-14, Afternoon 14-18, Evening 18-22 (end exclusive).
   Temperature is the rounded average, rain the highest probability, icon the most severe code.
-- Icons: clear, partly cloudy, overcast, fog, drizzle, rain, snow, thunderstorm; night versions of the
-  first two for "now".
+- Icons: clear, partly cloudy, overcast, fog, drizzle, showers, rain, heavy rain, snow, heavy snow,
+  thunderstorm, hail, freezing rain or drizzle; night versions of clear, partly cloudy and showers for
+  "now". Freezing rain is the most severe, also for a day whose own code says otherwise.
 - The degree sign must render. The bundled Adafruit GFX fonts do not contain it.
 - Use a full refresh for updates. View switches may use a faster refresh if it leaves no ghosting on
   the real panel.

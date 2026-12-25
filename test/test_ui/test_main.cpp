@@ -249,26 +249,56 @@ void test_fonts_contain_needed_characters() {
   }
 }
 
+constexpr Icon kAllIcons[] = {
+    Icon::Clear,     Icon::PartlyCloudy, Icon::Overcast,   Icon::Fog,
+    Icon::Drizzle,   Icon::Showers,      Icon::Rain,       Icon::HeavyRain,
+    Icon::Snow,      Icon::HeavySnow,    Icon::Thunder,    Icon::Hail,
+    Icon::FreezingRain, Icon::ClearNight, Icon::PartlyCloudyNight, Icon::ShowersNight};
+
 void test_icons() {
-  const Icon icons[] = {Icon::Clear, Icon::PartlyCloudy, Icon::ClearNight, Icon::PartlyCloudyNight,
-                        Icon::Overcast, Icon::Fog, Icon::Drizzle, Icon::Rain, Icon::Snow,
-                        Icon::Thunder};
-  int top = 8;
   for (int size : {46, 48, 64, 84}) {
-    int x = 8;
-    for (Icon icon : icons) {
-      drawIcon(canvas, icon, x, top, size);
-      x += 78 > size + 4 ? 78 : size + 4;
-      if (x + size > Canvas::kWidth - 8) break;
+    std::vector<std::vector<bool>> seen;
+    for (Icon icon : kAllIcons) {
+      canvas.clear();
+      drawIcon(canvas, icon, 8, 8, size);
+      TEST_ASSERT_FALSE(canvas.clipped());
+      // An icon must not draw outside its square.
+      const int inside = blackPixels({8, 8, 8 + size, 8 + size});
+      TEST_ASSERT_GREATER_THAN(size, inside);
+      TEST_ASSERT_EQUAL(inside, blackPixels({0, 0, Canvas::kWidth, Canvas::kHeight}));
+      std::vector<bool> pixels;
+      for (int y = 8; y < 8 + size; ++y) {
+        for (int x = 8; x < 8 + size; ++x) pixels.push_back(canvas.isBlack(x, y));
+      }
+      for (const auto& other : seen) {
+        int different = 0;
+        for (size_t i = 0; i < pixels.size(); ++i) different += pixels[i] != other[i];
+        TEST_ASSERT_GREATER_THAN(size / 2, different);
+      }
+      seen.push_back(pixels);
     }
-    top += size + 4;
+  }
+  canvas.clear();
+  for (int i = 0; i < 16; ++i) {
+    drawIcon(canvas, kAllIcons[i], 8 + i % 8 * 97, 8 + i / 8 * 130, 84);
+    drawIcon(canvas, kAllIcons[i], 8 + i % 8 * 97, 94 + i / 8 * 130, 46);
   }
   savePreview("icons");
-  // An icon must not draw outside its square. The boxes are the full squares here.
-  int inside = 0;
-  for (const Box& box : boxes) inside += blackPixels(box);
-  TEST_ASSERT_EQUAL(inside, blackPixels({0, 0, Canvas::kWidth, Canvas::kHeight}));
-  TEST_ASSERT_FALSE(canvas.clipped());
+}
+
+void test_freezing_rain() {
+  WeatherView view = todayView();
+  view.icon = Icon::FreezingRain;
+  view.days[0].icon = Icon::HeavySnow;
+  set(view.rainLine, "Freezing rain until 11:00");
+  checkBoth("freezing", view);
+  view = coldView();
+  view.tomorrow = true;
+  view.currentHourIndex = -1;
+  view.parts[2].isCurrent = false;
+  set(view.heading, "Tomorrow, Wed 30 September");
+  set(view.rainLine, "Freezing rain until 11:00");
+  checkBoth("freezing-tomorrow", view);
 }
 
 void test_today() { checkBoth("today", todayView()); }
@@ -407,12 +437,12 @@ void test_random_days() {
     view.hasNightLow = !view.tomorrow && random(0, 1) == 1;
     view.nightLow = random(-29, 30);
     for (DayColumn& day : view.days) {
-      day.icon = static_cast<Icon>(random(0, 9));
+      day.icon = static_cast<Icon>(random(0, 15));
       day.high = random(-19, 45);
       day.low = random(-29, 30);
     }
     for (PartOfDay& part : view.parts) {
-      part = {static_cast<Icon>(random(0, 9)), static_cast<int16_t>(random(-29, 45)),
+      part = {static_cast<Icon>(random(0, 15)), static_cast<int16_t>(random(-29, 45)),
               static_cast<uint8_t>(random(0, 100)), false};
     }
     if (!view.tomorrow) view.parts[random(0, 3)].isCurrent = true;
@@ -634,6 +664,7 @@ int main() {
   RUN_TEST(test_invalid_utf8_gives_replacements_and_terminates);
   RUN_TEST(test_fonts_contain_needed_characters);
   RUN_TEST(test_icons);
+  RUN_TEST(test_freezing_rain);
   RUN_TEST(test_today);
   RUN_TEST(test_today_at_every_hour);
   RUN_TEST(test_past_hours_are_faded);
