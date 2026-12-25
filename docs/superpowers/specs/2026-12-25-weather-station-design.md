@@ -173,7 +173,8 @@ pixels are the builder's.
 
 - **A, day curve (main).** Left: date, icon, temperature, feels-like, high/low, wind, update time.
   Middle: temperature line and rain probability bars for 07-22h, with a rain line on top. Right: next
-  four days. A thin vertical marker shows the current hour when today is shown **(call)**.
+  four days. When today is shown, the
+  current hour is highlighted on the axis, and past hours are faded to a dotted line and hollow bars.
 - **B, parts of the day.** Left: now. Right: Morning, Midday, Afternoon, Evening, each with icon,
   temperature and rain chance. Bottom: date, update time, next four days. The current part's label is
   inverted when today is shown **(call)**.

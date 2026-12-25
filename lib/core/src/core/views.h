@@ -53,7 +53,7 @@ struct WeatherView {
   char updated[40];  // "Updated 07:00" or "Offline, data from Fri 07:00"
   int16_t hourTemperatures[kChartHours];
   uint8_t hourRain[kChartHours];
-  int8_t currentHourIndex;  // into the chart, -1 = no marker
+  int8_t currentHourIndex;  // into the chart, -1 = before it, kChartHours = after it
   PartOfDay parts[4];       // Morning, Midday, Afternoon, Evening
   DayColumn days[4];
   uint8_t dayCount;

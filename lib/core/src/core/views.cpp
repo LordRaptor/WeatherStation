@@ -219,9 +219,8 @@ bool buildWeatherView(const Forecast& forecast, const Config& config, const Time
     view.hourTemperatures[i] = toDegrees(hour.temperature);
     view.hourRain[i] = hour.rainProbability;
   }
-  const int chartIndex = today.hour - kChartFirstHour;
-  const bool hasMarker = !view.tomorrow && chartIndex >= 0 && chartIndex < kChartHours;
-  view.currentHourIndex = static_cast<int8_t>(hasMarker ? chartIndex : -1);
+  const int chartIndex = std::min(std::max(today.hour - kChartFirstHour, -1), kChartHours);
+  view.currentHourIndex = static_cast<int8_t>(view.tomorrow ? -1 : chartIndex);
 
   for (int i = 0; i < kPartCount; ++i) {
     const int first = kPartBounds[i];
