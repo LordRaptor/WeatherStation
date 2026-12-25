@@ -769,6 +769,24 @@ static void test_details_on_changeover_days() {
   TEST_ASSERT_TRUE(buildDetails(autumn + 9 * kHour));
 }
 
+// --- Failed update by the user ---
+
+static void test_failed_update_by_the_user_is_shown() {
+  forecast.fetchedAt = at(22, 8);
+  TEST_ASSERT_TRUE(build(at(22, 12), true, at(23, 7)));
+  TEST_ASSERT_EQUAL_STRING("Updated 22:08", view.updated);
+  showFailedUpdate(forecast, zone, view);
+  TEST_ASSERT_TRUE(view.offline);
+  TEST_ASSERT_EQUAL_STRING("Update failed, data 22:08", view.updated);
+  TEST_ASSERT_TRUE(buildDetails(at(22, 12), true, at(23, 7)));
+  showFailedUpdate(forecast, zone, details);
+  TEST_ASSERT_EQUAL_STRING("Update failed, data 22:08", details.updated);
+  // Old data is the more important message
+  TEST_ASSERT_TRUE(build(at(24 + 2), true, at(24 + 6, 7)));
+  showFailedUpdate(forecast, zone, view);
+  TEST_ASSERT_EQUAL_STRING("Offline, data from Fri 22:08", view.updated);
+}
+
 // --- Pause at night ---
 
 static void test_pause_is_announced_by_the_last_update() {
@@ -952,6 +970,7 @@ int main() {
   RUN_TEST(test_details_stay_on_today_in_the_evening);
   RUN_TEST(test_details_need_data_for_the_whole_day);
   RUN_TEST(test_details_on_changeover_days);
+  RUN_TEST(test_failed_update_by_the_user_is_shown);
   RUN_TEST(test_pause_is_announced_by_the_last_update);
   RUN_TEST(test_no_pause_between_updates);
   RUN_TEST(test_pause_with_buttons_at_night);

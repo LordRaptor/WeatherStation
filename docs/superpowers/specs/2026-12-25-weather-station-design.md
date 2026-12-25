@@ -133,6 +133,10 @@ date keeps it unambiguous. A button press at night redraws it as "today" **(call
   the next one. An HTTP error from the server itself (such as 429 or 5xx) does not trigger a
   switch **(call)**.
 - About 10 seconds per connection attempt, up to 8 networks **(call)**.
+- With a weak signal a scan can miss the network, and joining it or reaching the server can fail once.
+  So if nothing worked, scan again; each network gets up to two attempts per update.
+- The status screen shows the signal strength of the last successful update, as bars and in dBm.
+- If an update started by the user fails, the label with the time of the update says so.
 - Use `WiFi.persistent(false)` so credentials are not stored in flash.
 
 ### Weather data

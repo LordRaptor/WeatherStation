@@ -95,7 +95,7 @@ Other zones are in the [posix_tz_db list](https://github.com/nayarsystems/posix_
 | --- | --- |
 | Rotary up / down | Step through the three views, or leave the status screen or icon pages |
 | Rotary press | Read the card, update now and redraw |
-| Menu | Status screen: network, place, last and next update, clock sync, last error, version. Press again for two pages that explain the weather icons |
+| Menu | Status screen: network and signal strength, place, last and next update, clock sync, last error, version. Press again for two pages that explain the weather icons |
 | Exit | Day curve |
 
 Only the rotary press uses Wi-Fi. The chosen view stays until the first scheduled update of the
@@ -117,6 +117,10 @@ midnight. The buttons work as always.
 **Update times:** each scheduled update starts 5 to 8 minutes after its time, for example at 07:06:20
 instead of 07:00, because the weather server is often overloaded at the full hour. The rotary switch
 updates at once.
+
+**Weak Wi-Fi:** each update tries a network up to twice. If an update you started still fails, the
+update time changes to "Update failed, data 22:08". The status screen shows the signal of the last
+successful update. With one bar (below -75 dBm), a place closer to the router is worth a try.
 
 **Offline:** after a failed update the device tries again after 10 minutes, then after another 20,
 then at the regular times. Retries stay between `first_update` and `last_update`, except while the

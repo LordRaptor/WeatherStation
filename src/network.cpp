@@ -21,6 +21,7 @@
 extern const uint8_t kCaBundle[] asm("_binary_certs_x509_crt_bundle_bin_start");
 
 static constexpr uint32_t kConnectMs = 10000;
+static constexpr uint8_t kAttempts = 2;  // per network, a weak signal often fails only once
 static constexpr uint32_t kNtpTotalMs = 5000;
 static constexpr uint32_t kNtpReplyMs = 1500;
 static constexpr uint32_t kHttpMs = 10000;
@@ -289,6 +290,7 @@ class NetworkSearch {
   Failure run() {
     strlcpy(error_, "None of the Wi-Fi networks could be joined", errorSize_);
     if (tryLastNetwork() || tryVisibleNetworks()) return failure_;
+    if (hasAttemptsLeft() && tryVisibleNetworks()) return failure_;
     for (int i = 0; i < config_.networkCount; ++i) {
       if (config_.networks[i].hidden && tryNetwork(i)) break;
     }
@@ -325,6 +327,8 @@ class NetworkSearch {
         AccessPoint accessPoint;
         accessPoint.channel = WiFi.channel(best);
         memcpy(accessPoint.bssid, WiFi.BSSID(best), sizeof(accessPoint.bssid));
+        LOG("Wi-Fi: network %d is on channel %d with %d dBm", i + 1, accessPoint.channel,
+            WiFi.RSSI(best));
         isOver = tryNetwork(i, accessPoint);
       } else if (found < 0 && !config_.networks[i].hidden) {
         isOver = tryNetwork(i);  // the scan itself failed
@@ -334,18 +338,29 @@ class NetworkSearch {
     return isOver;
   }
 
+  // Also true for networks that were not seen: a scan can miss one with a weak signal.
+  bool hasAttemptsLeft() const {
+    for (int i = 0; i < config_.networkCount; ++i) {
+      if (attempts_[i] < kAttempts) return true;
+    }
+    return false;
+  }
+
   bool tryNetwork(int index, const AccessPoint& accessPoint = AccessPoint(),
                   bool stopIfAbsent = false) {
-    if (tried_[index]) return false;
+    if (attempts_[index] >= kAttempts) return false;
     if (millis() - start_ > kUpdateMs) return true;
     LOG("Wi-Fi: trying network %d", index + 1);
     const Join joined = join(config_.networks[index], accessPoint, stopIfAbsent);
-    tried_[index] = joined != Join::Absent;  // if it was only missed, the scan may still find it
+    if (joined != Join::Absent) ++attempts_[index];  // if only missed, the scan may still find it
     if (joined != Join::Connected) return false;
 
+    const int8_t signal = WiFi.RSSI();
+    LOG("Wi-Fi: signal %d dBm", signal);
     failure_ = updateThroughCurrentNetwork(state_, error_, errorSize_);
     if (failure_ == Failure::ServerUnreachable) return false;
     strlcpy(state_.network, config_.networks[index].ssid, sizeof(state_.network));
+    state_.signal = signal;
     return true;
   }
 
@@ -354,13 +369,29 @@ class NetworkSearch {
   char* const error_;
   const size_t errorSize_;
   const uint32_t start_ = millis();
-  bool tried_[kMaxNetworks] = {};
+  uint8_t attempts_[kMaxNetworks] = {};
   Failure failure_ = Failure::NoNetwork;
 };
 
 Failure updateFromNetwork(State& state, char* error, size_t errorSize) {
   WiFi.persistent(false);  // before anything else, or the credentials end up in flash
   WiFi.mode(WIFI_STA);
+#if DEBUG
+  static bool isLogging = false;  // once per boot
+  if (!isLogging) {
+    WiFi.onEvent(
+        [](arduino_event_id_t, arduino_event_info_t info) {
+          LOG("Wi-Fi: disconnected, reason %u", info.wifi_sta_disconnected.reason);
+        },
+        ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+    WiFi.onEvent(
+        [](arduino_event_id_t, arduino_event_info_t info) {
+          LOG("Wi-Fi: associated on channel %u", info.wifi_sta_connected.channel);
+        },
+        ARDUINO_EVENT_WIFI_STA_CONNECTED);
+    isLogging = true;
+  }
+#endif
   const Failure failure = NetworkSearch(state, error, errorSize).run();
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);

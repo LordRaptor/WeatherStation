@@ -177,6 +177,7 @@ WeatherView coldView() {
 StatusView statusView() {
   StatusView view = {};
   set(view.network, "Home");
+  view.signal = -78;
   set(view.place, "München, Germany");
   set(view.lastUpdate, "Fri 9 October 07:00");
   set(view.lastNtpSync, "Fri 9 October 07:00");
@@ -591,6 +592,27 @@ void test_bitmap() {
 
 void test_status() { checkStatus("status", statusView()); }
 
+void test_status_signal() {
+  const int cases[][2] = {{-100, 1}, {-76, 1}, {-75, 2}, {-68, 2},
+                          {-67, 3},  {-61, 3}, {-60, 4}, {-30, 4}};
+  for (const auto& [signal, bars] : cases) {
+    StatusView view = statusView();
+    view.signal = signal;
+    const std::string text = std::to_string(signal) + " dBm";
+    checkStatus("status-signal" + std::to_string(signal), view);
+    const int right = Canvas::kWidth - 20 - kLogo.width - 20;
+    const int left = right - textWidth(fonts::kRegular23, text.c_str()) - 37;
+    for (int i = 0; i < 4; ++i) {
+      TEST_ASSERT_TRUE_MESSAGE(canvas.isBlack(left + 8 * i, 67), text.c_str());
+      TEST_ASSERT_EQUAL_MESSAGE(i < bars, canvas.isBlack(left + 8 * i, 68 - 4 * (i + 1)),
+                                text.c_str());
+    }
+  }
+  StatusView view = statusView();
+  view.signal = 0;
+  checkStatus("status-no-signal", view);
+}
+
 DetailsView detailsView() {
   DetailsView view = {};
   set(view.heading, "Today, Fri 9 October");
@@ -639,6 +661,13 @@ void test_paused() {
   set(details.heading, "Wed 30 September");
   set(details.updated, "Paused until 06:06");
   check("details-paused", drawDetails, details);
+}
+
+void test_failed_update() {
+  WeatherView view = tomorrowView();
+  view.offline = true;
+  set(view.updated, "Update failed, data 22:08");
+  checkBoth("failed-update", view);
 }
 
 void test_details_at_every_hour() {
@@ -785,8 +814,10 @@ int main() {
   RUN_TEST(test_falling_temperature_and_missing_days);
   RUN_TEST(test_bitmap);
   RUN_TEST(test_status);
+  RUN_TEST(test_status_signal);
   RUN_TEST(test_details);
   RUN_TEST(test_paused);
+  RUN_TEST(test_failed_update);
   RUN_TEST(test_details_at_every_hour);
   RUN_TEST(test_details_extremes);
   RUN_TEST(test_details_unknown_values);

@@ -541,6 +541,25 @@ void drawIconPage(Canvas& canvas, int page) {
   }
 }
 
+// Four bars like on a phone, the missing ones as a short stub. Returns the left edge.
+static int drawSignal(Canvas& canvas, int right, int baseline, int dbm) {
+  constexpr int kBars = 4;
+  constexpr int kBarWidth = 5;
+  constexpr int kPitch = 8;
+  constexpr int kMinimum[kBars] = {-200, -75, -67, -60};  // dBm
+  char text[16];
+  snprintf(text, sizeof(text), "%d dBm", dbm);
+  canvas.drawText(fonts::kRegular23, right, baseline, text, Align::Right);
+  const int left =
+      right - textWidth(fonts::kRegular23, text) - 8 - (kBars - 1) * kPitch - kBarWidth;
+  for (int i = 0; i < kBars; ++i) {
+    const int height = dbm >= kMinimum[i] ? 4 * (i + 1) : 2;
+    const int x = left + i * kPitch;
+    canvas.fillRect({x, baseline - height, x + kBarWidth, baseline});
+  }
+  return left;
+}
+
 void drawStatus(Canvas& canvas, const StatusView& view) {
   constexpr int kLeft = 20;
   constexpr int kRightEdge = Canvas::kWidth - kLeft;
@@ -578,7 +597,12 @@ void drawStatus(Canvas& canvas, const StatusView& view) {
     y = drawWrapped(canvas, font, kValueLeft, y, width, lineHeight, maxLines,
                     value[0] != '\0' ? value : "-");
   };
-  row("Network", view.network, 1);
+  const int signalLeft = view.signal != 0
+                             ? drawSignal(canvas, kValueLeft + width, y, view.signal)
+                             : kValueLeft + width + 16;
+  canvas.drawText(fonts::kBold20, kLeft, y, "Network");
+  y = drawWrapped(canvas, font, kValueLeft, y, signalLeft - 16 - kValueLeft, lineHeight, 1,
+                  view.network[0] != '\0' ? view.network : "-");
   row("Place", view.place, 1);
   row("Last update", view.lastUpdate, 1);
   row("Last clock sync", view.lastNtpSync, 1);

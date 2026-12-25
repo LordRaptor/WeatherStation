@@ -36,6 +36,7 @@ struct State {
   Place place;        // resolved from config.place
   bool hasPlace;
   char network[33];  // last one that worked
+  int8_t signal;     // its strength in dBm at that time, 0 = unknown
 
   Screen screen;
   Overlay overlay;    // covers `screen`
@@ -47,6 +48,7 @@ struct State {
   uint32_t nextWake;
 
   Failure failure;
+  bool userUpdateFailed;  // the last update was started by the user and failed
   uint8_t failureCount;  // scheduled updates in a row, since the first one of the day
   uint32_t lastErrorAt;  // 0 = clock was not set
   char lastError[96];    // of `failure`, or an earlier one if that is None
