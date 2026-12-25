@@ -139,7 +139,8 @@ pio device monitor     # 115200 baud
 ### Tests
 
 `lib/core` (configuration, schedule, weather data) and `lib/ui` (drawing) do not depend on the
-hardware and are tested on the computer. This needs `g++` on the `PATH`.
+hardware and are tested on the computer. This needs `g++` on the `PATH`. The MinGW
+compiler that comes with CLion (`bin/mingw/bin`) works.
 
 ```sh
 pio test -e native
@@ -172,6 +173,9 @@ with the binaries:
 | `feat: ...` | minor |
 | `feat!: ...` or a `BREAKING CHANGE:` footer | major |
 | `docs:`, `chore:`, `ci:`, ... | none |
+
+The status screen shows the version. Local builds take it from git: `1.1.0` is that release,
+`1.1.0-3-gabc1234` is 3 commits later, and `-dirty` means uncommitted changes.
 
 Flash offsets for the release files: `bootloader.bin` at `0x0`, `partitions.bin` at `0x8000`,
 `firmware.bin` at `0x10000`.
