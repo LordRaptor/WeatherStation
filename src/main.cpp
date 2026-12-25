@@ -69,7 +69,7 @@ static void scheduleNextWake(const TimeZone* zone, bool isScheduled) {
       state.failure == Failure::ConfigInvalid || state.failure == Failure::PlaceNotFound;
   const uint32_t now = effectiveTime(state.lastScheduledUpdate, currentTime());
   const uint32_t next = nextUpdate(state.config, *zone, now,
-                                   needsUser || !isScheduled ? 0 : state.failureCount);
+                                   needsUser || !isScheduled ? 0 : state.failureCount, esp_random());
   // A failed update by the user must not put off a planned retry
   state.nextWake = failed && !isScheduled ? std::min(state.nextWake, next) : next;
 }
