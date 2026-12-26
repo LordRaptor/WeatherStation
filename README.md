@@ -121,6 +121,8 @@ updates at once.
 **Weak Wi-Fi:** each update tries a network up to twice. If an update you started still fails, the
 update time changes to "Update failed, data 22:08". The status screen shows the signal of the last
 successful update. With one bar (below -75 dBm), a place closer to the router is worth a try.
+If a router and repeaters share a name, the strongest one is chosen once a day and whenever you press
+the rotary switch, so press it after moving the device.
 
 **Offline:** after a failed update the device tries again after 10 minutes, then after another 20,
 then at the regular times. Retries stay between `first_update` and `last_update`, except while the

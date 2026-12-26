@@ -127,8 +127,11 @@ date keeps it unambiguous. A button press at night redraws it as "today" **(call
 
 ### Wi-Fi
 
-- Try the last network that worked first, as an optimisation. If that fails, scan and try the visible
-  networks in file order, followed by networks marked `hidden` **(call)**.
+- Reconnect to the last access point that worked, by its address and channel. A connection by name
+  can end up at a weak repeater although the router is near.
+- Scan at the first update of the day, at updates started by the user (who may have moved the device)
+  and if the last access point fails. Then try the visible networks in file order, each through its
+  strongest access point, followed by networks marked `hidden` **(call)**.
 - A network "works" if it connects and the weather server is reachable through it. If not, go on to
   the next one. An HTTP error from the server itself (such as 429 or 5xx) does not trigger a
   switch **(call)**.

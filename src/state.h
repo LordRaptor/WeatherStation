@@ -37,6 +37,9 @@ struct State {
   bool hasPlace;
   char network[33];  // last one that worked
   int8_t signal;     // its strength in dBm at that time, 0 = unknown
+  uint8_t bssid[6];  // the access point of `network` that was used
+  uint8_t channel;   // of the access point, 0 = unknown
+  uint32_t lastScan;  // when the access points were last compared
 
   Screen screen;
   Overlay overlay;    // covers `screen`
