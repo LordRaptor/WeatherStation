@@ -78,7 +78,8 @@ static void updateWeather(bool isScheduled) {
   char error[sizeof(state.lastError)] = "";
   state.failure = loadConfig(error, sizeof(error));
   if (state.failure == Failure::None) {
-    state.failure = updateFromNetwork(state, error, sizeof(error));
+    // The user may have moved the device
+    state.failure = updateFromNetwork(state, !isScheduled, error, sizeof(error));
   }
   const bool failed = state.failure != Failure::None;
   state.userUpdateFailed = failed && !isScheduled;

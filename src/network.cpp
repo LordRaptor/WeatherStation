@@ -287,9 +287,11 @@ class NetworkSearch {
   NetworkSearch(State& state, char* error, size_t errorSize)
       : state_(state), config_(state.config), error_(error), errorSize_(errorSize) {}
 
-  Failure run() {
+  Failure run(bool compareAccessPoints) {
     strlcpy(error_, "None of the Wi-Fi networks could be joined", errorSize_);
-    if (tryLastNetwork() || tryVisibleNetworks()) return failure_;
+    if (!compareAccessPoints && tryLastAccessPoint()) return failure_;
+    hasScanned_ = true;
+    if (tryVisibleNetworks()) return failure_;
     if (hasAttemptsLeft() && tryVisibleNetworks()) return failure_;
     for (int i = 0; i < config_.networkCount; ++i) {
       if (config_.networks[i].hidden && tryNetwork(i)) break;
@@ -300,11 +302,16 @@ class NetworkSearch {
  private:
   // The functions return true when the search is over.
 
-  bool tryLastNetwork() {
-    if (state_.network[0] == '\0') return false;
+  // Several access points can share a name, for example a router and its repeater. A connection by
+  // name takes the first one found, however weak it is.
+  bool tryLastAccessPoint() {
+    if (state_.network[0] == '\0' || state_.channel == 0) return false;
+    AccessPoint accessPoint;
+    accessPoint.channel = state_.channel;
+    memcpy(accessPoint.bssid, state_.bssid, sizeof(accessPoint.bssid));
     for (int i = 0; i < config_.networkCount; ++i) {
       if (strcmp(config_.networks[i].ssid, state_.network) == 0) {
-        return tryNetwork(i, AccessPoint(), !config_.networks[i].hidden);
+        return tryNetwork(i, accessPoint, true);
       }
     }
     return false;
@@ -314,6 +321,16 @@ class NetworkSearch {
     WiFi.disconnect();
     const int found = WiFi.scanNetworks();
     LOG("Wi-Fi: scan found %d networks", found);
+#if DEBUG
+    for (int k = 0; k < found; ++k) {
+      int index = 0;  // names of other networks are nobody's business
+      for (int i = 0; i < config_.networkCount; ++i) {
+        if (WiFi.SSID(k) == config_.networks[i].ssid) index = i + 1;
+      }
+      LOG("Wi-Fi:   network %d, access point ..%02X:%02X, channel %d, %d dBm", index,
+          WiFi.BSSID(k)[4], WiFi.BSSID(k)[5], WiFi.channel(k), WiFi.RSSI(k));
+    }
+#endif
     bool isOver = false;
     for (int i = 0; i < config_.networkCount && !isOver; ++i) {
       int best = -1;
@@ -356,11 +373,17 @@ class NetworkSearch {
     if (joined != Join::Connected) return false;
 
     const int8_t signal = WiFi.RSSI();
-    LOG("Wi-Fi: signal %d dBm", signal);
+    const uint8_t channel = WiFi.channel();
+    uint8_t bssid[sizeof(state_.bssid)] = {};
+    if (const uint8_t* current = WiFi.BSSID()) memcpy(bssid, current, sizeof(bssid));
+    LOG("Wi-Fi: signal %d dBm from access point ..%02X:%02X", signal, bssid[4], bssid[5]);
     failure_ = updateThroughCurrentNetwork(state_, error_, errorSize_);
     if (failure_ == Failure::ServerUnreachable) return false;
     strlcpy(state_.network, config_.networks[index].ssid, sizeof(state_.network));
     state_.signal = signal;
+    state_.channel = channel;
+    memcpy(state_.bssid, bssid, sizeof(state_.bssid));
+    if (hasScanned_) state_.lastScan = currentTime();
     return true;
   }
 
@@ -370,10 +393,11 @@ class NetworkSearch {
   const size_t errorSize_;
   const uint32_t start_ = millis();
   uint8_t attempts_[kMaxNetworks] = {};
+  bool hasScanned_ = false;
   Failure failure_ = Failure::NoNetwork;
 };
 
-Failure updateFromNetwork(State& state, char* error, size_t errorSize) {
+Failure updateFromNetwork(State& state, bool compareAccessPoints, char* error, size_t errorSize) {
   WiFi.persistent(false);  // before anything else, or the credentials end up in flash
   WiFi.mode(WIFI_STA);
 #if DEBUG
@@ -392,7 +416,11 @@ Failure updateFromNetwork(State& state, char* error, size_t errorSize) {
     isLogging = true;
   }
 #endif
-  const Failure failure = NetworkSearch(state, error, errorSize).run();
+  TimeZone zone;
+  TimeZone::parse(state.config.timezone, zone);
+  // The same once-a-day rule as for the clock
+  if (isNtpSyncDue(zone, state.lastScan, isClockSet(), currentTime())) compareAccessPoints = true;
+  const Failure failure = NetworkSearch(state, error, errorSize).run(compareAccessPoints);
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
   LOG("Free heap: %u bytes, lowest %u; free stack: %u bytes", ESP.getFreeHeap(),
