@@ -152,7 +152,7 @@ battery symbol appears on the weather views. Below 3.4 V updates stop and a mess
 the battery. They resume at a planned update or a press of the rotary switch, once it has 3.6 V.
 
 [Battery and battery monitor](docs/battery.md) has notes on choosing a battery and connectors, and on
-building and calibrating the divider.
+building and calibrating the divider. [Hardware notes](docs/hardware.md) list dimensions and connectors.
 
 ## Development
 

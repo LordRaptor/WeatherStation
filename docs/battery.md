@@ -1,6 +1,7 @@
 # Battery and battery monitor
 
 Notes for adding a battery and measuring its charge. **No battery or divider has been connected yet.**
+The EREMIT 606090 (4000 mAh) is ordered.
 The firmware supports the divider, but has only been tested with simulated voltages.
 
 Facts marked (S) come from [Elecrow's V1.3 schematic and board files][elecrow]. Other board
@@ -28,7 +29,8 @@ revisions may differ, so check with a multimeter. Values marked (R) are rules of
 | Plug | JST PH (2.0 mm) is common and easy to adapt, see below |
 | Size | Measure the space in or behind the case first. Leave some room, as LiPo cells can swell |
 
-Two candidates meet these points according to their data sheets. Both have a protection circuit and a
+**Ordered: the EREMIT 606090 with 4000 mAh.** Two candidates met these points according to their data
+sheets. Both have a protection circuit and a
 JST PH plug, are charged to 4.2 V and allow 2 A for charging and for the output.
 
 | | [EREMIT 606090][eremit-4000] | [EREMIT 654060][eremit-2000] |
@@ -39,9 +41,12 @@ JST PH plug, are charged to 4.2 V and allow 2 A for charging and for the output.
 | Full charge at 500 mA (R) | 8 to 10 hours | 4 to 5 hours |
 | Layout, see [Enclosure](#enclosure) | A | B |
 
+EREMIT ships to private customers in Germany only; others can give a German delivery address.
+
 ## Connectors
 
-Do not solder to the cell. Build an adapter cable instead, which also holds the divider:
+Do not solder to the cell. Build an adapter instead, which also holds the divider. The
+[PCB](#pcb) below does both:
 
 1. A socket that fits the plug of the battery, for example JST PH 2.0 mm.
 2. An SH1.0 2-pin plug with wires already attached. The contacts are too small to crimp comfortably.
@@ -67,6 +72,27 @@ the board.
 - Only one wire goes to the header, to **IO8**. The ground is shared through the battery socket.
 - IO8 and IO9 are the best free pins. Both belong to ADC1, which works while Wi-Fi is on. IO3 does
   too, but the chip reads it at startup. The other free pins are on ADC2, which Wi-Fi uses.
+
+### PCB
+
+The KiCad project is in [`kicad/Battery Voltage Divider`](../kicad/Battery%20Voltage%20Divider). The board
+is 31 x 23 mm and has not been made yet.
+
+| Connection | For |
+|---|---|
+| J1, JST PH 2.0 mm | Battery. **Pin 1 is -, pin 2 is +** |
+| `BAT+`, `BAT-` next to J1 | The same as J1, for a battery with another plug |
+| `BAT+`, `BAT-` on the other side | Wires of the SH1.0 plug to the CrowPanel |
+| `SENSE` | Wire to IO8 |
+
+Before ordering it:
+
+- Measure the polarity at the plug of the battery and compare it with J1.
+- Hold the PH socket against a 1:1 print. J1 is drawn for an angled socket (`S2B-PH-K`); a straight one
+  needs the footprint `B2B-PH-K`.
+
+Use a plastic screw, or one with a small head and no metal washer, in the mounting hole. The + track
+runs close to it, and the back is connected to -.
 
 ### Assembly and checks
 
@@ -100,7 +126,7 @@ the battery. USB-C, the SD card and the buttons stay accessible.
 
 ### Two layouts
 
-The choice is still open. The board is 168 x 57 mm (S), drawn from its component side, with positions
+**Layout A is planned**, as it fits the ordered battery. The board is 168 x 57 mm (S), drawn from its component side, with positions
 from the board files.
 
 ![Battery positions](images/battery-layouts.svg)
@@ -163,8 +189,8 @@ screen and measure the battery with a multimeter. Enter multimeter / status scre
 
 ## Measure once there is a battery
 
-- **Sleep current**, in series with the battery and without USB. Two months on 2000 mAh allow about
-  1.1 mA on average, including updates.
+- **Sleep current**, in series with the battery and without USB. 1.1 mA on average, including updates,
+  give about two months with 2000 mAh and four with 4000 mAh.
 - **Voltage on the USB side** while on battery. With the shell on, plug a USB-A to USB-C cable into
   the board only and measure between the two outer contacts of the free USB-A plug, without shorting
   them. It should be close to 0 V. [One owner][forum-charging] measured about 2 V, which could mean a leak that costs
