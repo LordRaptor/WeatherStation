@@ -14,7 +14,7 @@ revisions may differ, so check with a multimeter. Values marked (R) are rules of
 - A step-down converter makes 3.3 V from the battery (S). Its output drops when the battery gets
   close to 3.3 V, so treat about 3.4 V as empty (R).
 - The battery voltage is not connected to the ESP32 or to the pin header (S). Test pad P5 carries it,
-  but on the opposite side from the socket (S), possibly behind the display.
+  but it cannot be reached with the plastic shell on. The divider therefore goes on the battery cable.
 
 ## Choosing a battery
 
@@ -98,8 +98,9 @@ comparison with a multimeter removes it.
 
 - **Sleep current**, in series with the battery and without USB. Two months on 2000 mAh allow about
   1.1 mA on average, including updates.
-- **Voltage on the USB side** while on battery (test pad P2, or VBUS of the USB socket). It should be
-  close to 0 V. [One owner][forum-charging] measured about 2 V, which could mean a leak that costs
+- **Voltage on the USB side** while on battery. With the shell on, plug a USB-A to USB-C cable into
+  the board only and measure between the two outer contacts of the free USB-A plug, without shorting
+  them. It should be close to 0 V. [One owner][forum-charging] measured about 2 V, which could mean a leak that costs
   battery life.
 - **Charging** with the charger you want to use. The same owner found that a USB-C PD charger did not
   charge if the battery was connected first; a USB-A to USB-C cable worked.
