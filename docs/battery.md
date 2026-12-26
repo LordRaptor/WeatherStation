@@ -42,6 +42,8 @@ JST PH plug, are charged to 4.2 V and allow 2 A for charging and for the output.
 | Layout, see [Enclosure](#enclosure) | A | B |
 
 EREMIT ships to private customers in Germany only; others can give a German delivery address.
+Alternatives with a protection circuit and a PH plug are the PKCELL LP803860 (2000 mAh) and LP785060
+(2500 mAh) from TinyTronics, which lists Luxembourg. Neither was in stock in December 2026.
 
 ## Connectors
 
@@ -187,10 +189,68 @@ Off by default. Switch it on in `config.json` once the divider is connected:
 screen and measure the battery with a multimeter. Enter multimeter / status screen, for example
 3.95 / 3.87 = 1.021.
 
-## Measure once there is a battery
+## Next steps
 
-- **Sleep current**, in series with the battery and without USB. 1.1 mA on average, including updates,
-  give about two months with 2000 mAh and four with 4000 mAh.
+Open as of 26 December 2026:
+
+- [ ] Measure the sleep current through the pin header with a lab supply, see [below](#sleep-current).
+- [ ] Battery: measure the polarity at its plug and compare it with J1.
+- [ ] Connectors: check that the PH sockets fit J1 and are angled, and that the SH1.0 plugs have 2 pins.
+      The shop does not state either. According to it, the plugs have 10 cm wires (AWG28), so the PCB
+      must sit close to the battery socket of the board.
+- [ ] PCB: run DRC again, as the logo was added after the last known run, then order it.
+- [ ] Test the Wi-Fi signal with a foil-covered cardboard of 92 x 60 mm, see
+      [Test the position first](#test-the-position-first).
+- [ ] Build the divider and go through [Assembly and checks](#assembly-and-checks).
+- [ ] Set `battery.monitor` in `config.json` and calibrate, see [Firmware](#firmware).
+- [ ] Repeat the sleep current measurement at the battery, and do the [other checks](#other-checks-with-a-battery).
+- [ ] Design the enclosure for layout A.
+
+## Sleep current
+
+This decides the battery life and has not been measured yet. Expect well below 0.5 mA (R); no published
+figure was found.
+
+The updates need several hundred mA for a moment, too much for the mA range of many multimeters. A
+switch or two clip leads therefore bridge the meter and are only opened once the board sleeps:
+
+```
+Supply + ──┬──[ multimeter, mA ]──┬── board +
+           └──── bridge/switch ───┘
+Supply - ──────────────────────────── board -
+```
+
+**Unplug USB and leave it unplugged.** Never connect a meter in a current range directly across + and -.
+
+| Supply | Connect to | Setting |
+|---|---|---|
+| Lab supply, no SH1.0 plug needed | `3V3` and `GND` of the pin header | **3.3 V, never above 3.6 V**, limit 1 A |
+| Lab supply or battery | SH1.0 plug | 3.9 V, limit 1 A |
+
+The pin header bypasses the voltage converter and most of the battery circuit. It shows whether the chip
+and the display sleep properly; the value on battery can differ. Nothing protects these pins against
+a wrong voltage or polarity, so set and check the voltage first, and connect with the output off.
+
+1. Close the bridge and switch on. The board updates and goes to sleep. Wait about a minute.
+2. Open the bridge and read the current in the mA range. Do not press any button.
+3. Only below about 0.3 mA: close the bridge, switch to the µA range and open it again. At higher
+   currents the meter drops too much voltage there. If the screen refreshes, the board has restarted.
+4. Close the bridge before the next update, 5 to 8 minutes past the hour, and before disconnecting.
+
+Estimated battery life with 80% usable capacity and 0.1 mA on average for the updates (R). Beyond about
+six months, self-discharge shortens it.
+
+| Sleep current | 2000 mAh | 4000 mAh |
+|---|---|---|
+| 0.1 mA | 11 months | 22 months |
+| 0.5 mA | 4 months | 7 months |
+| 1 mA | 2 months | 4 months |
+| 2 mA | 1 month | 2 months |
+
+Above 1 mA, look for the cause. The first suspect is the leak to the USB side described below.
+
+## Other checks with a battery
+
 - **Voltage on the USB side** while on battery. With the shell on, plug a USB-A to USB-C cable into
   the board only and measure between the two outer contacts of the free USB-A plug, without shorting
   them. It should be close to 0 V. [One owner][forum-charging] measured about 2 V, which could mean a leak that costs
