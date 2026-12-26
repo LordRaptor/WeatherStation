@@ -2,6 +2,7 @@
   "name": "weatherstation",
   "version": "0.0.0-development",
   "private": true,
+  "license": "Apache-2.0",
   "description": "Release tooling for the WeatherStation firmware",
   "scripts": {
     "release": "semantic-release"

@@ -259,3 +259,12 @@ WeatherStation, run `pio run -t upload`.
 - The bitmap fonts are derived from
   [Liberation Sans](https://github.com/liberationfonts/liberation-fonts), licensed under the SIL Open
   Font License 1.1, see [fonts-LICENSE.txt](lib/ui/src/ui/fonts-LICENSE.txt).
+
+## License
+
+Copyright 2026 Christopher Schank. Licensed under the [Apache License 2.0](LICENSE), except for
+the third-party parts listed under [Credits](#credits).
+
+The firmware links [GxEPD2](https://github.com/ZinggJM/GxEPD2), which is licensed under the GPL
+3.0. The compiled binaries, including those in the releases, are therefore covered by the GPL 3.0
+as a whole.
