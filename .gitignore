@@ -11,3 +11,10 @@ __pycache__/
 # SD card config with real credentials (template: config.example.json)
 config.json
 local/
+
+# KiCad backups, lock files and per-user settings
+kicad/**/*-backups/
+kicad/**/*.lck
+kicad/**/*.kicad_prl
+kicad/**/_autosave-*
+kicad/**/fp-info-cache
