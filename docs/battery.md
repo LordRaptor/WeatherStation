@@ -28,6 +28,10 @@ revisions may differ, so check with a multimeter. Values marked (R) are rules of
 | Plug | JST PH (2.0 mm) is common and easy to adapt, see below |
 | Size | Measure the space in or behind the case first. Leave some room, as LiPo cells can swell |
 
+Candidate: [EREMIT 606090][eremit], 4000 mAh, 4.2 V, protected, JST PH plug, charging up to 2 A, 2 A
+continuous output. It meets all points except possibly the size: up to 92 x 60 x 6.2 mm, while the
+circuit board is 168 x 57 mm (S). At 500 mA a full charge takes about 8 to 10 hours.
+
 ## Connectors
 
 Do not solder to the cell. Build an adapter cable instead, which also holds the divider:
@@ -92,6 +96,8 @@ comparison with a multimeter removes it.
 - Measure after each wake before Wi-Fi starts, as its current pulls the voltage down.
 - Status screen: charge in steps of 10% and the voltage.
 - Weather screens: a low-battery symbol from about 3.7 V.
+- At about 3.4 V stop updating and show "Battery empty, please charge". Protection circuits often cut
+  off only at about 2.4 V, which is hard on the cell.
 - While USB charges the battery, the voltage and so the percentage read too high.
 
 ## Measure once there is a battery
@@ -116,5 +122,6 @@ cutting a jumper, because it would drain the battery.
 [elecrow]: https://github.com/Elecrow-RD/CrowPanel-ESP32-5.79-E-paper-HMI-Display-with-272-792
 [forum-battery]: https://forum.elecrow.com/discussion/1063/dis08792e-crowpanel-esp32-5-79-e-paper-hmi-display-powering-with-an-external-battery
 [forum-charging]: https://forum.elecrow.com/discussion/27970/crowpanel-esp32-5-79inch-e-paper-display-usb-c-charging-and-usb-serial-not-working-when-battery
+[eremit]: https://www.eremit.de/p/eremit-3-7v-4-000mah-high-cap
 [adafruit]: https://learn.adafruit.com/adafruit-max17048-lipoly-liion-fuel-gauge-and-battery-monitor
 [max17048]: https://www.mouser.com/datasheet/2/609/MAX17048_MAX17049-3126952.pdf
