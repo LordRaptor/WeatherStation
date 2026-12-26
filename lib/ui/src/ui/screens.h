@@ -10,6 +10,7 @@ struct StatusView {
   char lastUpdate[32];
   char lastNtpSync[32];
   char nextUpdate[32];
+  char battery[32];  // empty without a battery monitor
   char lastError[96];
   char note[64];
   char version[32];

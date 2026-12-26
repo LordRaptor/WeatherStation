@@ -34,6 +34,9 @@ struct Config {
   uint16_t lastUpdate;
   uint16_t interval;
   uint16_t showTomorrowFrom;
+
+  bool hasBatteryMonitor;    // a voltage divider is connected
+  float batteryCalibration;  // factor for the measured voltage
 };
 
 // Temperatures are in tenths of a degree Celsius, times are UTC epoch seconds.

@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <esp_rom_crc.h>
 
+#include "core/battery.h"
 #include "core/schedule.h"
 #include "core/time_zone.h"
 #include "core/views.h"
@@ -61,6 +62,12 @@ static void renderStatus(Canvas& canvas, const TimeZone& zone) {
     if (when[0] != '\0') strlcat(view.lastError, ": ", sizeof(view.lastError));
     strlcat(view.lastError, state.lastError, sizeof(view.lastError));
   }
+  if (state.battery != 0) {
+    snprintf(view.battery, sizeof(view.battery), "About %d%%, %.2f V", batteryPercent(state.battery),
+             state.battery / 1000.0);
+  } else if (state.hasConfig && state.config.hasBatteryMonitor) {
+    strlcpy(view.battery, "No voltage on IO8", sizeof(view.battery));
+  }
   strlcpy(view.note, state.note, sizeof(view.note));
   strlcpy(view.version, FIRMWARE_VERSION, sizeof(view.version));
   drawStatus(canvas, view);
@@ -81,6 +88,8 @@ static const char* messageTitle(Failure failure) {
     case Failure::ServerUnreachable:
     case Failure::ServerError:
       return "No weather data";
+    case Failure::BatteryEmpty:
+      return "Battery empty, please charge";
     case Failure::NoClock:
       return "Time unknown";
     case Failure::Crashed:
@@ -105,6 +114,8 @@ static const char* messageAdvice(Failure failure) {
     case Failure::ServerUnreachable:
     case Failure::NoClock:
       return "Check the internet connection.";
+    case Failure::BatteryEmpty:
+      return "Charge it over USB, then press the rotary switch.";
     case Failure::ServerError:
     case Failure::Crashed:
       return "This is usually temporary.";
@@ -128,9 +139,10 @@ static void renderMessage(Canvas& canvas) {
   drawMessage(canvas, view);
 }
 
-// A mistake in the file must not go unnoticed, even if there is a forecast to show
+// These must not go unnoticed, even if there is a forecast to show
 static bool needsMessage() {
-  return state.failure == Failure::ConfigInvalid || state.failure == Failure::PlaceNotFound;
+  return state.failure == Failure::ConfigInvalid || state.failure == Failure::PlaceNotFound ||
+         state.failure == Failure::BatteryEmpty;
 }
 
 static bool renderWeather(Canvas& canvas, const TimeZone& zone) {
@@ -147,6 +159,7 @@ static bool renderWeather(Canvas& canvas, const TimeZone& zone) {
       return false;
     }
     if (state.userUpdateFailed) showFailedUpdate(state.forecast, zone, details);
+    details.batteryLow = state.isBatteryLow;
     drawDetails(canvas, details);
     return true;
   }
@@ -155,6 +168,7 @@ static bool renderWeather(Canvas& canvas, const TimeZone& zone) {
     return false;
   }
   if (state.userUpdateFailed) showFailedUpdate(state.forecast, zone, view);
+  view.batteryLow = state.isBatteryLow;
   if (state.screen == Screen::DayParts) {
     drawDayParts(canvas, view);
   } else {

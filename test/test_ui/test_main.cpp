@@ -721,6 +721,40 @@ void test_icon_pages() {
   TEST_ASSERT_EQUAL(sizeof(kAllIcons) / sizeof(kAllIcons[0]), icons);
 }
 
+void test_battery() {
+  StatusView status = statusView();
+  set(status.battery, "About 70%, 3.92 V");
+  checkStatus("status-battery", status);
+
+  for (WeatherView weather : {todayView(), tomorrowView(), coldView()}) {
+    weather.batteryLow = true;
+    weather.feelsLike = -20;  // the widest one
+    checkBoth("low-battery", weather);
+  }
+  // The symbol keeps its distance to the text on the left and to the divider
+  WeatherView weather = coldView();
+  const Box space = {200, 152 - 16, 243, 152};
+  check("a-low-battery-cold", drawDayCurve, weather);
+  TEST_ASSERT_EQUAL(0, blackPixels(space));
+  weather.batteryLow = true;
+  check("a-low-battery-cold", drawDayCurve, weather);
+  TEST_ASSERT_GREATER_THAN(100, blackPixels(space));
+  TEST_ASSERT_EQUAL(0, blackPixels({space.left, space.top, 205, space.bottom}));
+  TEST_ASSERT_EQUAL(0, blackPixels({235, space.top, space.right, space.bottom}));
+
+  DetailsView details = detailsView();
+  details.batteryLow = true;
+  details.offline = true;
+  set(details.heading, "Today, Wed 30 September");
+  set(details.updated, "Offline, data from Wed 23:08");
+  check("details-low-battery", drawDetails, details);
+
+  MessageView message = {};
+  set(message.title, "Battery empty, please charge");
+  set(message.detail, "The battery voltage is too low. Charge it over USB, then press the rotary switch.");
+  check("message-battery", drawMessage, message);
+}
+
 void test_status_typical_error() {
   StatusView view = statusView();
   set(view.lastError, "Fri 9 October 07:00: The weather server cannot be reached");
@@ -743,6 +777,8 @@ void test_status_widest_texts() {
   fill(view.lastError, sizeof(view.lastError), "W");
   fill(view.note, sizeof(view.note), "W");
   checkStatus("status-widest", view);
+  fill(view.battery, sizeof(view.battery), "W");
+  checkStatus("status-widest-battery", view);
 }
 
 void test_status_longest_texts() {
@@ -823,6 +859,7 @@ int main() {
   RUN_TEST(test_details_unknown_values);
   RUN_TEST(test_icon_pages);
   RUN_TEST(test_status_typical_error);
+  RUN_TEST(test_battery);
   RUN_TEST(test_status_widest_texts);
   RUN_TEST(test_status_longest_texts);
   RUN_TEST(test_status_special_characters);

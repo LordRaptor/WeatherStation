@@ -30,4 +30,7 @@ constexpr int8_t kSdPower = 42;  // drive HIGH to power the card
 
 constexpr int8_t kPowerLed = 41;
 
+// Optional voltage divider at the battery, on the pin header
+constexpr int8_t kBattery = 8;
+
 }  // namespace pins

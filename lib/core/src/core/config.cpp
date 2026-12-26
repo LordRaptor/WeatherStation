@@ -179,6 +179,28 @@ ConfigResult readSchedule(JsonVariantConst schedule, Config& config) {
   return kOk;
 }
 
+ConfigResult readBattery(JsonVariantConst battery, Config& config) {
+  config.batteryCalibration = 1;
+  if (battery.isNull()) return kOk;
+  if (!battery.is<JsonObjectConst>()) return failure("battery", "must be an object");
+
+  const JsonVariantConst monitor = battery["monitor"];
+  if (!monitor.isNull() && !monitor.is<bool>()) {
+    return failure("battery.monitor", "must be true or false");
+  }
+  config.hasBatteryMonitor = monitor.as<bool>();
+
+  const JsonVariantConst calibration = battery["calibration"];
+  if (!calibration.isNull()) {
+    config.batteryCalibration = calibration.as<float>();
+    if (!calibration.is<float>() ||
+        !(config.batteryCalibration >= 0.8f && config.batteryCalibration <= 1.25f)) {
+      return failure("battery.calibration", "must be a number from 0.8 to 1.25");
+    }
+  }
+  return kOk;
+}
+
 }  // namespace
 
 ConfigResult parseConfig(const char* json, size_t length, Config& out) {
@@ -201,6 +223,7 @@ ConfigResult parseConfig(const char* json, size_t length, Config& out) {
   if (result.ok) result = readTimezone(document["timezone"], config);
   if (result.ok) result = readNtpServers(document["ntp_servers"], config);
   if (result.ok) result = readSchedule(document["schedule"], config);
+  if (result.ok) result = readBattery(document["battery"], config);
   if (result.ok) out = config;
   return result;
 }

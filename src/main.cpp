@@ -3,7 +3,9 @@
 
 #include <algorithm>
 
+#include "battery.h"
 #include "buttons.h"
+#include "core/battery.h"
 #include "core/schedule.h"
 #include "core/time_zone.h"
 #include "crash_dump.h"
@@ -58,6 +60,18 @@ static Failure loadConfig(char* error, size_t errorSize) {
   return result == SdResult::NoCard ? Failure::NoCard : Failure::NoConfigFile;
 }
 
+// Returns whether there is enough charge for an update.
+static bool checkBattery(char* error, size_t errorSize) {
+  state.battery =
+      state.config.hasBatteryMonitor ? measureBattery(state.config.batteryCalibration) : 0;
+  state.isBatteryLow = isBatteryLow(state.battery, state.isBatteryLow);
+  state.isBatteryEmpty = isBatteryEmpty(state.battery, state.isBatteryEmpty);
+  if (!state.isBatteryEmpty) return true;
+  // Without the voltage, so that the same message is not drawn again at every try
+  strlcpy(error, "The battery voltage is too low", errorSize);
+  return false;
+}
+
 static void scheduleNextWake(const TimeZone* zone, bool isScheduled) {
   const bool failed = state.failure != Failure::None;
   if (zone == nullptr) {
@@ -65,8 +79,9 @@ static void scheduleNextWake(const TimeZone* zone, bool isScheduled) {
     return;
   }
   // Retrying soon does not help against a mistake in the config
-  const bool needsUser =
-      state.failure == Failure::ConfigInvalid || state.failure == Failure::PlaceNotFound;
+  const bool needsUser = state.failure == Failure::ConfigInvalid ||
+                         state.failure == Failure::PlaceNotFound ||
+                         state.failure == Failure::BatteryEmpty;
   const uint32_t now = effectiveTime(state.lastScheduledUpdate, currentTime());
   const uint32_t next = nextUpdate(state.config, *zone, now,
                                    needsUser || !isScheduled ? 0 : state.failureCount, esp_random());
@@ -77,6 +92,9 @@ static void scheduleNextWake(const TimeZone* zone, bool isScheduled) {
 static void updateWeather(bool isScheduled) {
   char error[sizeof(state.lastError)] = "";
   state.failure = loadConfig(error, sizeof(error));
+  if (state.failure == Failure::None && !checkBattery(error, sizeof(error))) {
+    state.failure = Failure::BatteryEmpty;
+  }
   if (state.failure == Failure::None) {
     // The user may have moved the device
     state.failure = updateFromNetwork(state, !isScheduled, error, sizeof(error));
@@ -96,7 +114,9 @@ static void updateWeather(bool isScheduled) {
     if (isFirstOfDay) state.screen = Screen::DayCurve;
   }
 
-  state.failureCount = countFailures(state.failureCount, failed, isScheduled, isFirstOfDay);
+  // Waiting for the charger must not use up the quick retries
+  state.failureCount = countFailures(state.failureCount, failed && !state.isBatteryEmpty,
+                                     isScheduled, isFirstOfDay);
   if (failed) {
     state.lastErrorAt = isClockSet() ? currentTime() : 0;
     strlcpy(state.lastError, error, sizeof(state.lastError));

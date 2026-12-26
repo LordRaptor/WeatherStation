@@ -59,6 +59,7 @@ struct WeatherView {
   char rainLine[32];  // "Rain from 15:00"
   bool offline;      // `updated` is a warning
   bool paused;       // no updates until the morning
+  bool batteryLow;   // set by the caller
   char updated[40];  // "Updated 07:00", "Offline, data from Fri 07:00" or "Paused until 06:06"
   int16_t hourTemperatures[kChartHours];
   uint8_t hourRain[kChartHours];
@@ -75,6 +76,7 @@ struct DetailsView {
   char heading[40];  // "Today, Fri 9 October", without "Today" when paused
   bool offline;
   bool paused;
+  bool batteryLow;   // set by the caller
   char updated[40];  // as in WeatherView
   int8_t currentHour;
   int16_t temperatures[kHours];  // tenths of a degree, like feelsLike

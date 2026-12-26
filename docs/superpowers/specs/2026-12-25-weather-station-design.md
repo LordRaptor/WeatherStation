@@ -23,7 +23,8 @@ the next few days comes second.
 ## Non-goals
 
 - A clock. It was dropped to save battery. The date and the time of the last update are shown.
-- Battery level. The board cannot measure it (see Constraints).
+- Battery level without extra hardware. The board cannot measure it (see Constraints). An optional voltage
+  divider makes it possible, see `docs/battery.md`.
 - Clothing advice, on-device configuration, web interface, over-the-air updates, local sensors.
 - Units other than metric, languages other than English **(call)**.
 
@@ -45,7 +46,8 @@ Hardware facts come from Elecrow's V1.3 schematic and examples. The owner's boar
 - The SD card and the panel use different pins and need separate SPI peripherals.
 - All five buttons are active low with external pull-ups, on RTC pins (1, 2, 4, 5, 6). The installed
   SDK supports `ESP_EXT1_WAKEUP_ANY_LOW` on the ESP32-S3, so any of them can wake the board.
-- The battery is not connected to any GPIO. When it is empty the last image stays visible.
+- The battery is not connected to any GPIO. When it is empty the last image stays visible, unless the
+  optional monitor on GPIO8 has replaced it with a message before.
 - The CH340 is powered from USB only and does not load the battery.
 - Battery connector: SH1.0 2-pin, 3.7 V LiPo, with on-board charging.
 - Platform 6.12.0 / Arduino core 2.0.17 and `qio_opi` stay as they are.

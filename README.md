@@ -56,6 +56,8 @@ device uses the settings from the last read, but loses them on a reset or power 
 | `schedule.last_update` | `"23:00"` | No scheduled updates after this. Must not be before `first_update` |
 | `schedule.interval_minutes` | `60` | 15 to 1440, counted from `first_update` |
 | `schedule.show_tomorrow_from` | `"20:00"` | From this time the views show tomorrow |
+| `battery.monitor` | `false` | `true` if the voltage divider from [docs/battery.md](docs/battery.md) is connected |
+| `battery.calibration` | `1.0` | 0.8 to 1.25, corrects the measured voltage |
 
 Times are 24-hour, `"00:00"` to `"23:59"`.
 
@@ -95,7 +97,7 @@ Other zones are in the [posix_tz_db list](https://github.com/nayarsystems/posix_
 | --- | --- |
 | Rotary up / down | Step through the three views, or leave the status screen or icon pages |
 | Rotary press | Read the card, update now and redraw |
-| Menu | Status screen: network and signal strength, place, last and next update, clock sync, last error, version. Press again for two pages that explain the weather icons |
+| Menu | Status screen: network and signal strength, place, last and next update, clock sync, battery, last error, version. Press again for two pages that explain the weather icons |
 | Exit | Day curve |
 
 Only the rotary press uses Wi-Fi. The chosen view stays until the first scheduled update of the
@@ -141,11 +143,16 @@ protection circuit and an SH1.0 2-pin plug.
 **Check the polarity before connecting it.** The battery's + and - wires must match the connector
 on the board. Plugs are not wired consistently, and reversed polarity can destroy the board.
 
-The board cannot measure the battery, so there is no battery level. When it is empty, the last image
-stays on the display; check the date and update time. Battery life has not been measured yet.
+The board cannot measure the battery by itself. Without an added voltage divider there is no battery
+level, and when the battery is empty, the last image stays on the display; check the date and update
+time. Battery life has not been measured yet.
 
-[Battery and battery monitor](docs/battery.md) has notes on choosing a battery and connectors, and a
-voltage divider for measuring the charge, which the firmware does not support yet.
+With the divider and `battery.monitor`, the status screen shows charge and voltage. Below about 3.7 V a
+battery symbol appears on the weather views. Below 3.4 V updates stop and a message asks you to charge
+the battery. They resume at a planned update or a press of the rotary switch, once it has 3.6 V.
+
+[Battery and battery monitor](docs/battery.md) has notes on choosing a battery and connectors, and on
+building and calibrating the divider.
 
 ## Development
 
