@@ -233,6 +233,26 @@ void test_schedule_errors() {
   expectValid(withSchedule(R"("first_update":"10:00","last_update":"10:00")"));
 }
 
+void test_battery() {
+  Config config = expectValid(withSchedule(""));
+  TEST_ASSERT_FALSE(config.hasBatteryMonitor);
+  TEST_ASSERT_EQUAL_FLOAT(1, config.batteryCalibration);
+  config = expectValid(withExtra(R"("battery":{"monitor":true})"));
+  TEST_ASSERT_TRUE(config.hasBatteryMonitor);
+  TEST_ASSERT_EQUAL_FLOAT(1, config.batteryCalibration);
+  config = expectValid(withExtra(R"("battery":{"monitor":true,"calibration":1.034})"));
+  TEST_ASSERT_EQUAL_FLOAT(1.034f, config.batteryCalibration);
+  config = expectValid(withExtra(R"("battery":{"calibration":1})"));
+  TEST_ASSERT_FALSE(config.hasBatteryMonitor);
+
+  expectError(withExtra(R"("battery":true)"), "battery");
+  expectError(withExtra(R"("battery":{"monitor":"yes"})"), "battery.monitor");
+  for (const char* value : {"0", "0.79", "1.26", "-1", "\"1\"", "true", "1e40"}) {
+    expectError(withExtra("\"battery\":{\"calibration\":" + std::string(value) + "}"),
+                "battery.calibration");
+  }
+}
+
 void test_bad_json() {
   expectError("", "config.json");
   expectError("   ", "config.json");
@@ -264,6 +284,7 @@ int main() {
   RUN_TEST(test_timezone_errors);
   RUN_TEST(test_ntp_errors);
   RUN_TEST(test_schedule_errors);
+  RUN_TEST(test_battery);
   RUN_TEST(test_bad_json);
   return UNITY_END();
 }

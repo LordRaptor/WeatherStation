@@ -11,5 +11,9 @@
     "last_update": "23:00",
     "interval_minutes": 60,
     "show_tomorrow_from": "20:00"
+  },
+  "battery": {
+    "monitor": false,
+    "calibration": 1.0
   }
 }

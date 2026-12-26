@@ -40,6 +40,21 @@ void drawHighLow(Canvas& canvas, std::initializer_list<const Font*> fonts, int x
   canvas.drawText(fitFont(fonts, text, width), x, y, text, align);
 }
 
+constexpr int kBatteryWidth = 30;
+
+// A battery that is almost empty, as high as the capitals in bold 22.
+void drawLowBattery(Canvas& canvas, int x, int baseline) {
+  constexpr int kWidth = kBatteryWidth - 3;
+  constexpr int kHeight = 14;
+  const int top = baseline - kHeight - 1;
+  canvas.fillRect({x, top, x + kWidth, top + 2});
+  canvas.fillRect({x, top + kHeight - 2, x + kWidth, top + kHeight});
+  canvas.fillRect({x, top, x + 2, top + kHeight});
+  canvas.fillRect({x + kWidth - 2, top, x + kWidth, top + kHeight});
+  canvas.fillRect({x + kWidth, top + 4, x + kWidth + 3, top + kHeight - 4});
+  canvas.fillRect({x + 4, top + 4, x + 9, top + kHeight - 4});  // the little that is left
+}
+
 // "Paused until 06:06", white on black with a small moon in front. `edge` is that of the plate.
 void drawPaused(Canvas& canvas, int edge, int y, const char* updated, Align align) {
   constexpr int kPadding = 5;
@@ -87,6 +102,7 @@ int drawNow(Canvas& canvas, int top, const WeatherView& view) {
 
   snprintf(text, sizeof(text), "Feels like %d°", view.feelsLike);
   canvas.drawText(fonts::kBold26, kNowLeft, top + 110, text);
+  if (view.batteryLow) drawLowBattery(canvas, kNowDivider - 8 - kBatteryWidth, top + 109);
   int y = top + 138;
   if (!view.tomorrow) {  // Tomorrow's high and low stand next to its heading instead.
     drawHighLow(canvas, {&fonts::kRegular23}, kNowLeft, y, kNowRight - kNowLeft, view);
@@ -440,6 +456,9 @@ void drawDetails(Canvas& canvas, const DetailsView& view) {
   canvas.clear();
 
   canvas.drawText(fonts::kBold22, kTextLeft, 28, view.heading);
+  if (view.batteryLow) {
+    drawLowBattery(canvas, kTextLeft + textWidth(fonts::kBold22, view.heading) + 11, 28);
+  }
   const int updatedRight = kDivider - 12;
   if (view.offline) {
     canvas.drawInvertedText(fonts::kBold16, updatedRight - 5, 27, view.updated, Align::Right);
@@ -568,8 +587,9 @@ void drawStatus(Canvas& canvas, const StatusView& view) {
   constexpr int kLogoTop = 68;
   constexpr int kFirstLine = 68;
   constexpr int kLastLine = 260;
-  constexpr int kShortRows = 5;     // network to next update, one line each
-  constexpr int kVariableLines = 4;  // for error and note together
+  const bool hasBattery = view.battery[0] != '\0';
+  const int shortRows = 5 + hasBattery;      // network to battery, one line each
+  const int variableLines = 4 - hasBattery;  // for error and note together
   const int logoLeft = kRightEdge - kLogo.width;
   const int width = logoLeft - kLogoGap - kValueLeft;
   canvas.clear();
@@ -585,11 +605,11 @@ void drawStatus(Canvas& canvas, const StatusView& view) {
   const Font& font = fonts::kRegular23;
   const char* error = view.lastError[0] != '\0' ? view.lastError : "None";
   const bool hasNote = view.note[0] != '\0';
-  const int errorLines = countLines(font, width, kVariableLines - hasNote, error);
-  const int noteLines = countLines(font, width, kVariableLines - errorLines, view.note);
+  const int errorLines = countLines(font, width, variableLines - hasNote, error);
+  const int noteLines = countLines(font, width, variableLines - errorLines, view.note);
   // Spread out while there is little to show.
   const int lineHeight = std::min(
-      30, (kLastLine - kFirstLine) / (kShortRows + errorLines + noteLines - 1));
+      30, (kLastLine - kFirstLine) / (shortRows + errorLines + noteLines - 1));
 
   int y = kFirstLine;
   const auto row = [&](const char* label, const char* value, int maxLines) {
@@ -607,6 +627,7 @@ void drawStatus(Canvas& canvas, const StatusView& view) {
   row("Last update", view.lastUpdate, 1);
   row("Last clock sync", view.lastNtpSync, 1);
   row("Next update", view.nextUpdate, 1);
+  if (hasBattery) row("Battery", view.battery, 1);
   row("Last error", error, errorLines);
   if (hasNote) row("Note", view.note, noteLines);
 }

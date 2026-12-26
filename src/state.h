@@ -20,6 +20,7 @@ enum class Failure : uint8_t {
   NoNetwork,
   ServerUnreachable,
   ServerError,
+  BatteryEmpty,
   NoClock,
   Crashed
 };
@@ -45,6 +46,10 @@ struct State {
   Overlay overlay;    // covers `screen`
   uint32_t drawnCrc;  // of the image on the panel, 0 = unknown
   uint8_t fastRefreshes;  // since the last full one
+
+  uint16_t battery;  // millivolts, 0 = unknown
+  bool isBatteryLow;
+  bool isBatteryEmpty;
 
   uint32_t lastScheduledUpdate;  // its slot, if the wake came early
   uint32_t lastNtpSync;

@@ -1,7 +1,7 @@
 # Battery and battery monitor
 
-Notes for adding a battery and measuring its charge. **Nothing here has been built or tested yet**,
-and the firmware does not read the battery so far.
+Notes for adding a battery and measuring its charge. **No battery or divider has been connected yet.**
+The firmware supports the divider, but has only been tested with simulated voltages.
 
 Facts marked (S) come from [Elecrow's V1.3 schematic and board files][elecrow]. Other board
 revisions may differ, so check with a multimeter. Values marked (R) are rules of thumb.
@@ -140,16 +140,26 @@ Steps of 10% are therefore enough.
 Two 5% resistors can shift the result by up to about 0.2 V. That error is a constant factor, so one
 comparison with a multimeter removes it.
 
-## Planned firmware
+## Firmware
 
-- A setting in `config.json` turns the monitor on and holds the calibration factor. Without it
-  nothing changes.
-- Measure after each wake before Wi-Fi starts, as its current pulls the voltage down.
-- Status screen: charge in steps of 10% and the voltage.
-- Weather screens: a low-battery symbol from about 3.7 V.
-- At about 3.4 V stop updating and show "Battery empty, please charge". Protection circuits often cut
-  off only at about 2.4 V, which is hard on the cell.
+Off by default. Switch it on in `config.json` once the divider is connected:
+
+```json
+"battery": { "monitor": true, "calibration": 1.0 }
+```
+
+- The voltage is measured at every update before Wi-Fi starts, as its current pulls the voltage down.
+- The status screen shows for example "About 70%, 3.92 V", or "No voltage on IO8" if the divider does not
+  seem to be connected. In that case there are no warnings and updates go on.
+- Below 3.7 V the weather views show a battery symbol, until 3.76 V is reached again.
+- Below 3.4 V updates stop and a message asks for charging, until 3.6 V is reached again. The board
+  still wakes at the planned times to check, but without Wi-Fi. Protection circuits often cut off only
+  at about 2.4 V, which is hard on the cell.
 - While USB charges the battery, the voltage and so the percentage read too high.
+
+**Calibration:** with `calibration` at 1.0 and without USB, press the rotary switch, open the status
+screen and measure the battery with a multimeter. Enter multimeter / status screen, for example
+3.95 / 3.87 = 1.021.
 
 ## Measure once there is a battery
 
