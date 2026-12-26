@@ -142,6 +142,9 @@ on the board. Plugs are not wired consistently, and reversed polarity can destro
 The board cannot measure the battery, so there is no battery level. When it is empty, the last image
 stays on the display; check the date and update time. Battery life has not been measured yet.
 
+[Battery and battery monitor](docs/battery.md) has notes on choosing a battery and connectors, and a
+voltage divider for measuring the charge, which the firmware does not support yet.
+
 ## Development
 
 ```sh

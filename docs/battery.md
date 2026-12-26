@@ -1,0 +1,141 @@
+# Battery and battery monitor
+
+Notes for adding a battery and measuring its charge. **Nothing here has been built or tested yet**,
+and the firmware does not read the battery so far.
+
+Facts marked (S) come from [Elecrow's V1.3 schematic and board files][elecrow]. Other board
+revisions may differ, so check with a multimeter. Values marked (R) are rules of thumb.
+
+## What the board does
+
+- The battery socket takes a 2-pin plug with 1.0 mm pitch (JST SH, "SH1.0"). + and - are printed
+  next to it (S).
+- USB charges the battery through a 4054 charger with a 2 kΩ resistor, which gives about 500 mA (S).
+- A step-down converter makes 3.3 V from the battery (S). Its output drops when the battery gets
+  close to 3.3 V, so treat about 3.4 V as empty (R).
+- The battery voltage is not connected to the ESP32 or to the pin header (S). Test pad P5 carries it,
+  but it cannot be reached with the plastic shell on. The divider therefore goes on the battery cable.
+
+## Choosing a battery
+
+| | Look for |
+|---|---|
+| Type | Single LiPo cell, 3.7 V nominal, **4.2 V** full. Not 4.35 V "LiHV", not LiFePO4, not two cells in series |
+| Protection | Built-in protection circuit against deep discharge, overcharge and short circuits |
+| Capacity | 2000 mAh is the assumption behind the two-month target. At least 1000 mAh, so that 500 mA is a gentle charge (R) |
+| Charge current | The data sheet must allow at least 500 mA |
+| Discharge current | At least 1 A, for the peaks of the Wi-Fi (R) |
+| Plug | JST PH (2.0 mm) is common and easy to adapt, see below |
+| Size | Measure the space in or behind the case first. Leave some room, as LiPo cells can swell |
+
+Candidate: [EREMIT 606090][eremit], 4000 mAh, 4.2 V, protected, JST PH plug, charging up to 2 A, 2 A
+continuous output. It meets all points and needs up to 92 x 60 x 6.2 mm, while the circuit board is
+168 x 57 mm (S). At 500 mA a full charge takes about 8 to 10 hours.
+
+## Connectors
+
+Do not solder to the cell. Build an adapter cable instead, which also holds the divider:
+
+1. A socket that fits the plug of the battery, for example JST PH 2.0 mm.
+2. An SH1.0 2-pin plug with wires already attached. The contacts are too small to crimp comfortably.
+3. Check the pitch: 1.25 mm plugs look similar to SH1.0 and do not fit.
+
+**Polarity is not standardised**, neither for PH nor for SH1.0, and wire colours can be wrong.
+[One owner][forum-battery] got SH1.0 plugs wired the wrong way round. Reversed polarity can destroy
+the board.
+
+## Voltage divider
+
+![Schematic of the divider](images/battery-divider.svg)
+
+| Part | Value | Notes |
+|---|---|---|
+| R1, R2 | 470 kΩ | Equal values from 330 kΩ to 1 MΩ work. Pick two that measure about the same |
+| C1 | 100 nF ceramic | 10 nF to 1 µF works. Not electrolytic: its leakage can be as large as the divider current |
+
+- The divider halves the voltage: 4.2 V becomes 2.1 V, well within the range of the ADC.
+- It draws 4.2 V / 940 kΩ = 4.5 µA, about 7 mAh in two months.
+- C1 supplies the short current pulse the ADC takes for a sample. The voltage settles within about
+  0.1 s, and the divider stays connected during sleep.
+- Only one wire goes to the header, to **IO8**. The ground is shared through the battery socket.
+- IO8 and IO9 are the best free pins. Both belong to ADC1, which works while Wi-Fi is on. IO3 does
+  too, but the chip reads it at startup. The other free pins are on ADC2, which Wi-Fi uses.
+
+### Assembly and checks
+
+Work without battery and USB connected.
+
+1. Solder R1 from + to the middle point, R2 and C1 from the middle point to -, and a wire from the
+   middle point for IO8. Insulate everything, as a short circuit of a LiPo is a fire hazard.
+2. Without a battery, measure the resistance between + and -. It should be about 940 kΩ and never
+   close to 0.
+3. Connect the battery to the adapter, **but not to the board**. Check that + and - at the SH1.0 plug
+   match the marks on the board, and that the IO8 wire carries half the battery voltage. A
+   multimeter with 10 MΩ input shows about 2% less. If it carries the full voltage, do not connect
+   it.
+4. Unplug the battery, connect the IO8 wire and the SH1.0 plug to the board, then the battery.
+
+## Enclosure
+
+A 3D printed enclosure is planned for the board, the battery and the divider.
+
+- Elecrow's repository has a 3D model of the board: `3D file/CrowPanel ESP32 5.79” E-paper HMI Display.stp`.
+- **Keep the battery away from the antenna**, as its foil blocks Wi-Fi. The antenna is on the long edge
+  with the USB-C and battery sockets, about 79 to 97 mm from the short edge with the rotary switch (S).
+  Leave at least 15 mm free around it (R), also of wires and the divider.
+- Leave about 1 mm around the battery and in front of it for swelling (R). Nothing sharp, no screws
+  or solder joints may press on it. Hold it with a frame or thin foam tape, not by clamping.
+- Leave openings for USB-C, the SD card, the two buttons and the rotary switch.
+- Keep the plugs reachable, so the battery can be disconnected and the divider measured for the
+  calibration. Relieve the wires of the SH1.0 plug, which is fragile.
+
+## From voltage to charge
+
+Typical values for a LiPo cell at rest (R). They vary with the cell and the temperature.
+
+| Voltage | 4.20 | 4.00 | 3.87 | 3.79 | 3.74 | 3.68 | 3.45 |
+|---|---|---|---|---|---|---|---|
+| Charge | 100% | 80% | 60% | 40% | 20% | 10% | 5% |
+
+Between 60% and 20% the voltage changes by only 0.13 V, so 20 mV can mean 5 to 10 percentage points.
+Steps of 10% are therefore enough.
+
+Two 5% resistors can shift the result by up to about 0.2 V. That error is a constant factor, so one
+comparison with a multimeter removes it.
+
+## Planned firmware
+
+- A setting in `config.json` turns the monitor on and holds the calibration factor. Without it
+  nothing changes.
+- Measure after each wake before Wi-Fi starts, as its current pulls the voltage down.
+- Status screen: charge in steps of 10% and the voltage.
+- Weather screens: a low-battery symbol from about 3.7 V.
+- At about 3.4 V stop updating and show "Battery empty, please charge". Protection circuits often cut
+  off only at about 2.4 V, which is hard on the cell.
+- While USB charges the battery, the voltage and so the percentage read too high.
+
+## Measure once there is a battery
+
+- **Sleep current**, in series with the battery and without USB. Two months on 2000 mAh allow about
+  1.1 mA on average, including updates.
+- **Voltage on the USB side** while on battery. With the shell on, plug a USB-A to USB-C cable into
+  the board only and measure between the two outer contacts of the free USB-A plug, without shorting
+  them. It should be close to 0 V. [One owner][forum-charging] measured about 2 V, which could mean a leak that costs
+  battery life.
+- **Charging** with the charger you want to use. The same owner found that a USB-C PD charger did not
+  charge if the battery was connected first; a USB-A to USB-C cable worked.
+
+## Alternative: fuel gauge module
+
+A MAX17048 module (for example [from Adafruit][adafruit]) reports voltage and charge over I2C. It
+also works from the voltage alone, so for a board that rests between updates it offers little more
+than the divider. It needs four wires (3.3 V, GND, SDA, SCL) and the battery. The chip draws about
+3 to 4 µA in hibernate ([data sheet][max17048]). Disable the power LED of the module, on Adafruit's by
+cutting a jumper, because it would drain the battery.
+
+[elecrow]: https://github.com/Elecrow-RD/CrowPanel-ESP32-5.79-E-paper-HMI-Display-with-272-792
+[forum-battery]: https://forum.elecrow.com/discussion/1063/dis08792e-crowpanel-esp32-5-79-e-paper-hmi-display-powering-with-an-external-battery
+[forum-charging]: https://forum.elecrow.com/discussion/27970/crowpanel-esp32-5-79inch-e-paper-display-usb-c-charging-and-usb-serial-not-working-when-battery
+[eremit]: https://www.eremit.de/p/eremit-3-7v-4-000mah-high-cap
+[adafruit]: https://learn.adafruit.com/adafruit-max17048-lipoly-liion-fuel-gauge-and-battery-monitor
+[max17048]: https://www.mouser.com/datasheet/2/609/MAX17048_MAX17049-3126952.pdf

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 420" font-family="Arial, Helvetica, sans-serif" font-size="16">
+  <title>Voltage divider between the battery and IO8</title>
+  <rect width="820" height="420" fill="#fff"/>
+  <g fill="none" stroke="#000" stroke-width="2">
+    <!-- battery -->
+    <path d="M110 80V190M85 190H135M97 202H123M85 214H135M97 226H123M110 226V350"/>
+    <!-- rails -->
+    <path d="M110 80H610M110 350H610"/>
+    <!-- R1, R2 -->
+    <path d="M330 80V110M330 170V215M330 215V250M330 310V350"/>
+    <rect x="318" y="110" width="24" height="60"/>
+    <rect x="318" y="250" width="24" height="60"/>
+    <!-- C1 -->
+    <path d="M330 215H610M460 215V272M440 272H480M440 284H480M460 284V350"/>
+    <!-- board -->
+    <rect x="610" y="50" width="180" height="330" stroke-dasharray="7 5"/>
+  </g>
+  <g fill="#000">
+    <circle cx="330" cy="80" r="4"/><circle cx="330" cy="215" r="4"/><circle cx="330" cy="350" r="4"/>
+    <circle cx="460" cy="215" r="4"/><circle cx="460" cy="350" r="4"/>
+    <circle cx="610" cy="80" r="5"/><circle cx="610" cy="215" r="5"/><circle cx="610" cy="350" r="5"/>
+    <text x="142" y="192">+</text><text x="142" y="234">&#8722;</text>
+    <text x="20" y="200">LiPo</text><text x="20" y="220">3.7 V</text>
+    <text x="352" y="138">R1</text><text x="352" y="158">470 k&#937;</text>
+    <text x="352" y="278">R2</text><text x="352" y="298">470 k&#937;</text>
+    <text x="492" y="272">C1</text><text x="492" y="292">100 nF</text>
+    <text x="492" y="205">max. 2.1 V</text>
+    <text x="170" y="70">Battery +, max. 4.2 V</text><text x="170" y="374">Battery &#8722; (GND)</text>
+    <text x="626" y="86">Battery socket +</text>
+    <text x="626" y="221">Header IO8</text>
+    <text x="626" y="356">Battery socket &#8722;</text>
+    <text x="626" y="36" font-weight="bold">CrowPanel</text>
+  </g>
+</svg>
