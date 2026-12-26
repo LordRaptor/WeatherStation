@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -10 740 650" font-family="Arial, Helvetica, sans-serif" font-size="15">
+  <title>Two positions of the battery behind the board</title>
+  <rect y="-10" width="740" height="650" fill="#fff"/>
+  <text x="80" y="16.0" font-weight="bold" font-size="18">A: 4000 mAh, shifted up</text>
+  <text x="80" y="36.0">Sticks out about 26 mm above the board</text>
+  <rect x="80.0" y="134.8" width="604.8" height="205.2" fill="#fff" stroke="#000" stroke-width="2"/>
+  <rect x="87.2" y="41.2" width="331.2" height="216.0" fill="#cfe3f7" stroke="#1f5f99" stroke-width="2"/>
+  <rect x="310.4" y="259.0" width="172.8" height="81.0" fill="#fbd5d0" fill-opacity="0.7" stroke="#b3261e" stroke-dasharray="6 4"/>
+  <rect x="364.4" y="313.0" width="64.8" height="27.0" fill="#b3261e"/>
+  <text x="396.8" y="331.4" text-anchor="middle" fill="#fff" font-size="13">Antenna</text>
+  <text x="396.8" y="289.6" text-anchor="middle" fill="#8c1d18">keep free</text>
+  <rect x="335.6" y="167.2" width="93.6" height="28.8" fill="none" stroke="#000"/>
+  <text x="382.4" y="187.4" text-anchor="middle" font-size="13">Pin header</text>
+  <rect x="494.0" y="307.6" width="36.0" height="32.4" fill="#ddd" stroke="#000"/>
+  <text x="512.0" y="300.4" text-anchor="middle" font-size="13">USB-C</text>
+  <rect x="555.2" y="318.4" width="28.8" height="21.6" fill="#ddd" stroke="#000"/>
+  <text x="584.0" y="311.2" text-anchor="middle" font-size="13">Battery socket</text>
+  <rect x="515.6" y="142.0" width="25.2" height="21.6" fill="#ddd" stroke="#000"/>
+  <rect x="566.0" y="142.0" width="25.2" height="21.6" fill="#ddd" stroke="#000"/>
+  <text x="553.4" y="181.6" text-anchor="middle" font-size="13">Boot, Reset</text>
+  <rect x="74.6" y="271.6" width="14.4" height="21.6" fill="#ddd" stroke="#000"/>
+  <rect x="74.6" y="226.6" width="14.4" height="21.6" fill="#ddd" stroke="#000"/>
+  <rect x="74.6" y="181.6" width="14.4" height="21.6" fill="#ddd" stroke="#000"/>
+  <text x="69.2" y="196.0" text-anchor="end" font-size="13">Menu</text>
+  <text x="69.2" y="241.0" text-anchor="end" font-size="13">Rotary</text>
+  <text x="69.2" y="286.0" text-anchor="end" font-size="13">Exit</text>
+  <text x="206.0" y="142.0" text-anchor="middle" fill="#123f66" font-weight="bold">Battery</text>
+  <text x="206.0" y="163.6" text-anchor="middle" fill="#123f66">92 x 60 mm</text>
+  <g transform="translate(0 -72)">
+  <text x="80" y="472" font-weight="bold" font-size="18">B: 2000 mAh, within the outline</text>
+  <rect x="80.0" y="484.8" width="604.8" height="205.2" fill="#fff" stroke="#000" stroke-width="2"/>
+  <rect x="87.2" y="488.4" width="223.6" height="144.0" fill="#cfe3f7" stroke="#1f5f99" stroke-width="2"/>
+  <rect x="310.4" y="609.0" width="172.8" height="81.0" fill="#fbd5d0" fill-opacity="0.7" stroke="#b3261e" stroke-dasharray="6 4"/>
+  <rect x="364.4" y="663.0" width="64.8" height="27.0" fill="#b3261e"/>
+  <text x="396.8" y="681.4" text-anchor="middle" fill="#fff" font-size="13">Antenna</text>
+  <text x="396.8" y="639.6" text-anchor="middle" fill="#8c1d18">keep free</text>
+  <rect x="335.6" y="517.2" width="93.6" height="28.8" fill="none" stroke="#000"/>
+  <text x="382.4" y="537.4" text-anchor="middle" font-size="13">Pin header</text>
+  <rect x="494.0" y="657.6" width="36.0" height="32.4" fill="#ddd" stroke="#000"/>
+  <text x="512.0" y="650.4" text-anchor="middle" font-size="13">USB-C</text>
+  <rect x="555.2" y="668.4" width="28.8" height="21.6" fill="#ddd" stroke="#000"/>
+  <text x="584.0" y="661.2" text-anchor="middle" font-size="13">Battery socket</text>
+  <rect x="515.6" y="492.0" width="25.2" height="21.6" fill="#ddd" stroke="#000"/>
+  <rect x="566.0" y="492.0" width="25.2" height="21.6" fill="#ddd" stroke="#000"/>
+  <text x="553.4" y="531.6" text-anchor="middle" font-size="13">Boot, Reset</text>
+  <rect x="74.6" y="621.6" width="14.4" height="21.6" fill="#ddd" stroke="#000"/>
+  <rect x="74.6" y="576.6" width="14.4" height="21.6" fill="#ddd" stroke="#000"/>
+  <rect x="74.6" y="531.6" width="14.4" height="21.6" fill="#ddd" stroke="#000"/>
+  <text x="69.2" y="546.0" text-anchor="end" font-size="13">Menu</text>
+  <text x="69.2" y="591.0" text-anchor="end" font-size="13">Rotary</text>
+  <text x="69.2" y="636.0" text-anchor="end" font-size="13">Exit</text>
+  <text x="199.0" y="553.2" text-anchor="middle" fill="#123f66" font-weight="bold">Battery</text>
+  <text x="199.0" y="574.8" text-anchor="middle" fill="#123f66">62 x 40 mm</text>
+  </g>
+</svg>

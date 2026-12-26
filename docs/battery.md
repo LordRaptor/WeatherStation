@@ -28,9 +28,16 @@ revisions may differ, so check with a multimeter. Values marked (R) are rules of
 | Plug | JST PH (2.0 mm) is common and easy to adapt, see below |
 | Size | Measure the space in or behind the case first. Leave some room, as LiPo cells can swell |
 
-Candidate: [EREMIT 606090][eremit], 4000 mAh, 4.2 V, protected, JST PH plug, charging up to 2 A, 2 A
-continuous output. It meets all points and needs up to 92 x 60 x 6.2 mm, while the circuit board is
-168 x 57 mm (S). At 500 mA a full charge takes about 8 to 10 hours.
+Two candidates meet these points according to their data sheets. Both have a protection circuit and a
+JST PH plug, are charged to 4.2 V and allow 2 A for charging and for the output.
+
+| | [EREMIT 606090][eremit-4000] | [EREMIT 654060][eremit-2000] |
+|---|---|---|
+| Capacity | 4000 mAh | 2000 mAh |
+| Size | up to 92 x 60 x 6.2 mm | 62.1 x 40 x 6.4 mm |
+| Runtime at 1.1 mA on average | about 4 months | about 2 months |
+| Full charge at 500 mA (R) | 8 to 10 hours | 4 to 5 hours |
+| Layout, see [Enclosure](#enclosure) | A | B |
 
 ## Connectors
 
@@ -77,7 +84,8 @@ Work without battery and USB connected.
 
 ## Enclosure
 
-A 3D printed enclosure is planned for the board, the battery and the divider.
+A 3D printed enclosure for the wall is planned. It holds the board, the divider and, behind the board,
+the battery. USB-C, the SD card and the buttons stay accessible.
 
 - Elecrow's repository has a 3D model of the board: `3D file/CrowPanel ESP32 5.79” E-paper HMI Display.stp`.
 - **Keep the battery away from the antenna**, as its foil blocks Wi-Fi. The antenna is on the long edge
@@ -85,9 +93,38 @@ A 3D printed enclosure is planned for the board, the battery and the divider.
   Leave at least 15 mm free around it (R), also of wires and the divider.
 - Leave about 1 mm around the battery and in front of it for swelling (R). Nothing sharp, no screws
   or solder joints may press on it. Hold it with a frame or thin foam tape, not by clamping.
-- Leave openings for USB-C, the SD card, the two buttons and the rotary switch.
+- Leave openings for USB-C, the SD card, Menu, Exit and the rotary switch. The two small buttons on the
+  opposite long edge are only Boot and Reset (S).
 - Keep the plugs reachable, so the battery can be disconnected and the divider measured for the
   calibration. Relieve the wires of the SH1.0 plug, which is fragile.
+
+### Two layouts
+
+The choice is still open. The board is 168 x 57 mm (S), drawn from its component side, with positions
+from the board files.
+
+![Battery positions](images/battery-layouts.svg)
+
+| | A: 4000 mAh, shifted up | B: 2000 mAh, within the outline |
+|---|---|---|
+| Battery | EREMIT 606090 | EREMIT 654060 |
+| Height | About 26 mm more than the board | Nothing extra |
+| Distance to the antenna | About 15 mm | About 15 mm |
+| Pin header | **Behind the battery.** Needs a flat connection to IO8, such as a soldered wire, or more depth | Free |
+| Runtime | More reserve while the consumption is unknown | Meets the target if the estimate holds |
+
+### Test the position first
+
+A piece of cardboard wrapped in aluminium foil can stand in for the battery:
+
+1. Press the rotary switch, then Menu, and note the signal in dBm. Repeat this three or four times, as
+   the value fluctuates.
+2. Cut the cardboard to the size of the battery and tape it to the back of the plastic shell in the
+   planned position. Keep the foil away from the pin header and all other contacts.
+3. Measure again in the same way, ideally at the final place on the wall, which can also weaken the
+   signal.
+
+A loss of up to about 3 dB is fine (R). For comparison, try it right behind the antenna.
 
 ## From voltage to charge
 
@@ -136,6 +173,7 @@ cutting a jumper, because it would drain the battery.
 [elecrow]: https://github.com/Elecrow-RD/CrowPanel-ESP32-5.79-E-paper-HMI-Display-with-272-792
 [forum-battery]: https://forum.elecrow.com/discussion/1063/dis08792e-crowpanel-esp32-5-79-e-paper-hmi-display-powering-with-an-external-battery
 [forum-charging]: https://forum.elecrow.com/discussion/27970/crowpanel-esp32-5-79inch-e-paper-display-usb-c-charging-and-usb-serial-not-working-when-battery
-[eremit]: https://www.eremit.de/p/eremit-3-7v-4-000mah-high-cap
+[eremit-4000]: https://www.eremit.de/p/eremit-3-7v-4-000mah-high-cap
+[eremit-2000]: https://www.eremit.de/p/eremit-3-7v-2000mah-lipo-akku-654060
 [adafruit]: https://learn.adafruit.com/adafruit-max17048-lipoly-liion-fuel-gauge-and-battery-monitor
 [max17048]: https://www.mouser.com/datasheet/2/609/MAX17048_MAX17049-3126952.pdf
