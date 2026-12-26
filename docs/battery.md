@@ -29,8 +29,8 @@ revisions may differ, so check with a multimeter. Values marked (R) are rules of
 | Size | Measure the space in or behind the case first. Leave some room, as LiPo cells can swell |
 
 Candidate: [EREMIT 606090][eremit], 4000 mAh, 4.2 V, protected, JST PH plug, charging up to 2 A, 2 A
-continuous output. It meets all points except possibly the size: up to 92 x 60 x 6.2 mm, while the
-circuit board is 168 x 57 mm (S). At 500 mA a full charge takes about 8 to 10 hours.
+continuous output. It meets all points and needs up to 92 x 60 x 6.2 mm, while the circuit board is
+168 x 57 mm (S). At 500 mA a full charge takes about 8 to 10 hours.
 
 ## Connectors
 
@@ -74,6 +74,20 @@ Work without battery and USB connected.
    multimeter with 10 MΩ input shows about 2% less. If it carries the full voltage, do not connect
    it.
 4. Unplug the battery, connect the IO8 wire and the SH1.0 plug to the board, then the battery.
+
+## Enclosure
+
+A 3D printed enclosure is planned for the board, the battery and the divider.
+
+- Elecrow's repository has a 3D model of the board: `3D file/CrowPanel ESP32 5.79” E-paper HMI Display.stp`.
+- **Keep the battery away from the antenna**, as its foil blocks Wi-Fi. The antenna is on the long edge
+  with the USB-C and battery sockets, about 79 to 97 mm from the short edge with the rotary switch (S).
+  Leave at least 15 mm free around it (R), also of wires and the divider.
+- Leave about 1 mm around the battery and in front of it for swelling (R). Nothing sharp, no screws
+  or solder joints may press on it. Hold it with a frame or thin foam tape, not by clamping.
+- Leave openings for USB-C, the SD card, the two buttons and the rotary switch.
+- Keep the plugs reachable, so the battery can be disconnected and the divider measured for the
+  calibration. Relieve the wires of the SH1.0 plug, which is fragile.
 
 ## From voltage to charge
 
