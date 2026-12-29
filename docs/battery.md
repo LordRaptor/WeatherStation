@@ -191,9 +191,9 @@ screen and measure the battery with a multimeter. Enter multimeter / status scre
 
 ## Next steps
 
-Open as of 26 December 2026:
+Open as of 29 December 2026:
 
-- [ ] Measure the sleep current through the pin header with a lab supply, see [below](#sleep-current).
+- [x] Measure the sleep current through the pin header with a lab supply: 0.69 mA, see [below](#sleep-current).
 - [ ] Battery: measure the polarity at its plug and compare it with J1.
 - [ ] Connectors: check that the PH sockets fit J1 and are angled, and that the SH1.0 plugs have 2 pins.
       The shop does not state either. According to it, the plugs have 10 cm wires (AWG28), so the PCB
@@ -208,11 +208,46 @@ Open as of 26 December 2026:
 
 ## Sleep current
 
-This decides the battery life and has not been measured yet. Expect well below 0.5 mA (R); no published
-figure was found.
+This decides the battery life. Measured on 29 December 2026 with a lab supply and a multimeter on the
+pin header, with USB and battery unplugged:
 
-The updates need several hundred mA for a moment, too much for the mA range of many multimeters. A
-switch or two clip leads therefore bridge the meter and are only opened once the board sleeps:
+| Supply | Sleep current |
+|---|---|
+| 3.3 V | **692 µA** |
+| 3.2 V | 663 µA |
+
+This is within the budget of about 0.8 mA for two months on 2000 mAh. It does not include the
+losses of the converter, so the value at the battery is still to be measured. As the converter steps
+the voltage down, it takes less current from the battery than it delivers, which offsets part of the
+losses. Calculated for 3.7 V: about 0.7 mA at 90% efficiency, 0.8 mA at 80% and 0.9 mA at 70%.
+
+Estimated battery life with 80% usable capacity and 0.1 mA on average for the updates (R). Beyond about
+six months, self-discharge shortens it.
+
+| Sleep current | 2000 mAh | 4000 mAh |
+|---|---|---|
+| 0.1 mA | 11 months | 22 months |
+| 0.5 mA | 4 months | 7 months |
+| **0.7 mA** (as measured) | almost 3 months | 5.5 months |
+| 1 mA | 2 months | 4 months |
+| 2 mA | 1 month | 2 months |
+
+With 0.25 mA for the updates, as the design assumed, 0.7 mA gives about 2.3 and 4.6 months.
+
+### Where it may go
+
+Part of it is probably a leak to the unpowered USB side. The level shifter of the serial lines (Q7, Q8)
+has 5.6 kΩ pull-ups on both sides (S), so current can flow from 3.3 V through R32/R33, the transistors'
+body diodes and R34/R35 to the USB supply rail. Calculated, not measured: 0.2 to 0.5 mA, and about 1.8 V on that rail.
+This would also happen on battery.
+
+Not tried yet: taking out the SD card during sleep. If the current drops, the card is still partly powered.
+
+### Measuring it
+
+The updates need several hundred mA for a moment, too much for the mA range of many multimeters. In a
+test without the bridge, the board did not start and drew a steady 28 mA. A wire in parallel with the
+meter therefore bridges it and is only removed once the board sleeps:
 
 ```
 Supply + ──┬──[ multimeter, mA ]──┬── board +
@@ -224,12 +259,17 @@ Supply - ───────────────────────�
 
 | Supply | Connect to | Setting |
 |---|---|---|
-| Lab supply, no SH1.0 plug needed | `3V3` and `GND` of the pin header | **3.3 V, never above 3.6 V**, limit 1 A |
+| Lab supply, no SH1.0 plug needed | `3V3` and `GND` of the pin header, **battery unplugged** | **3.2 V, never above 3.6 V**, limit 1 A |
 | Lab supply or battery | SH1.0 plug | 3.9 V, limit 1 A |
 
-The pin header bypasses the voltage converter and most of the battery circuit. It shows whether the chip
-and the display sleep properly; the value on battery can differ. Nothing protects these pins against
-a wrong voltage or polarity, so set and check the voltage first, and connect with the output off.
+The pin header connects directly to the 3.3 V rail (S) and bypasses the voltage converter. Current can
+flow backwards through the converter to the battery socket, where it would feed a connected battery
+without a charge controller. 3.2 V stays below the 3.32 V the converter regulates to (S), so the two do
+not work against each other.
+
+Nothing protects these pins against a wrong voltage or polarity. Check the pins first with USB plugged
+in: a meter should show about +3.3 V between them. Then unplug USB, set and check the voltage of the
+supply, and connect with the output off.
 
 1. Close the bridge and switch on. The board updates and goes to sleep. Wait about a minute.
 2. Open the bridge and read the current in the mA range. Do not press any button.
@@ -237,24 +277,30 @@ a wrong voltage or polarity, so set and check the voltage first, and connect wit
    currents the meter drops too much voltage there. If the screen refreshes, the board has restarted.
 4. Close the bridge before the next update, 5 to 8 minutes past the hour, and before disconnecting.
 
-Estimated battery life with 80% usable capacity and 0.1 mA on average for the updates (R). Beyond about
-six months, self-discharge shortens it.
+Above 1 mA, look for the cause.
 
-| Sleep current | 2000 mAh | 4000 mAh |
-|---|---|---|
-| 0.1 mA | 11 months | 22 months |
-| 0.5 mA | 4 months | 7 months |
-| 1 mA | 2 months | 4 months |
-| 2 mA | 1 month | 2 months |
+### Over USB
 
-Above 1 mA, look for the cause. The first suspect is the leak to the USB side described below.
+A USB power meter cannot show the sleep current, because USB also powers the serial chip (CH340) and
+the charger (S). Without a battery it showed:
+
+| State | Current at 5 V |
+|---|---|
+| Asleep | about 6.7 mA |
+| Average over 48 hours, including updates | about 6.1 mA (292 mAh) |
+| Awake, updating | 50 to 90 mA |
+| RESET held | about 49 mA |
+
+The 0.69 mA from the pin header correspond to only about 0.5 mA of this. Holding RESET does not help to
+find the rest: it draws more than sleep, probably because the pins that the firmware holds during sleep
+are released.
 
 ## Other checks with a battery
 
 - **Voltage on the USB side** while on battery. With the shell on, plug a USB-A to USB-C cable into
   the board only and measure between the two outer contacts of the free USB-A plug, without shorting
-  them. It should be close to 0 V. [One owner][forum-charging] measured about 2 V, which could mean a leak that costs
-  battery life.
+  them. It should be close to 0 V. [One owner][forum-charging] measured about 2 V, which fits the leak
+  [described above](#where-it-may-go).
 - **Charging** with the charger you want to use. The same owner found that a USB-C PD charger did not
   charge if the battery was connected first; a USB-A to USB-C cable worked.
 
